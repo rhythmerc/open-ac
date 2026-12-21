@@ -17,6 +17,7 @@
 #include "openac/render/shaders/generated/windscreen_vert.h"
 #include "openac/render/shaders/generated/windscreen_vert_multiview.h"
 #include "openac/render/lights.h"
+#include "openac/render/spirv_specialize.h"
 #include "openac/render/wet.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
@@ -374,8 +375,10 @@ gr::Mat4 cube_face(int f, const gr::Vec3& c, float near) {
     return vp;
 }
 
+void log_switches(const ShaderSwitches& s); // (below)
+
 ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows,
-                                 const ReflectionOptions& reflection, const MirrorOptions& mirror)
+                                 const ReflectionOptions& reflection, const MirrorOptions& mirror, const Lighting* first_light)
     : ctx_(ctx), target_(target), shadow_options_(shadows), reflection_options_(reflection), mirror_options_(mirror) {
     shadow_options_.cascades = std::clamp(shadow_options_.cascades, 1, 3);
     shadow_options_.size = std::max(shadow_options_.size, 0);
@@ -399,63 +402,17 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 1, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 1, 1)
                            : vs1;
-    SDL_GPUShader* fs = eye_shader(ctx, spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), 3);
-    SDL_GPUShader* fs_cut = eye_shader(ctx, spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), 3);
-    // The eyes' other forms of it (EyeLights): from the lights at low resolution alone, and without lights.
-    SDL_GPUShader* fs_low = eye_shader(ctx, spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), 3);
-    SDL_GPUShader* fs_cut_low =
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), 3);
-    // Theirs for the meshes on the ground, and the whole form (set_low_forms; EyePipelines::ground, whole).
-    SDL_GPUShader* fs_low_ground[2] = {
-        eye_shader(ctx, spirv(shaders::forward_frag_low_ground_spv, sizeof(shaders::forward_frag_low_ground_spv)), 3),
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_ground_spv, sizeof(shaders::forward_frag_cutout_low_ground_spv)), 3)};
-    SDL_GPUShader* fs_low_whole[2] = {
-        eye_shader(ctx, spirv(shaders::forward_frag_low_whole_spv, sizeof(shaders::forward_frag_low_whole_spv)), 3),
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_whole_spv, sizeof(shaders::forward_frag_cutout_low_whole_spv)), 3)};
-    // And without the light the texels left out (set_lights_low_top 0).
-    SDL_GPUShader* fs_low_top = eye_shader(ctx, spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), 3);
-    SDL_GPUShader* fs_cut_low_top =
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), 3);
-    SDL_GPUShader* fs_unlit = eye_shader(ctx, spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), 3);
-    SDL_GPUShader* fs_cut_unlit =
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), 3);
-    // And from each draw's own list (set_lights_draw): a fourth uniform buffer.
-    SDL_GPUShader* fs_draw = eye_shader(ctx, spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), 4);
-    SDL_GPUShader* fs_cut_draw =
-        eye_shader(ctx, spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), 4);
-    // And for a wet road's opaque meshes while rain lands on them (RIPPLES), each form but each draw's list: where one
-    // cannot be made, those meshes draw without it.
-    SDL_GPUShader* fs_ripples[kEyeLights] = {
-        eye_shader(ctx, spirv(shaders::forward_frag_ripples_spv, sizeof(shaders::forward_frag_ripples_spv)), 3),
-        eye_shader(ctx, spirv(shaders::forward_frag_low_ripples_spv, sizeof(shaders::forward_frag_low_ripples_spv)), 3),
-        eye_shader(ctx, spirv(shaders::forward_frag_unlit_ripples_spv, sizeof(shaders::forward_frag_unlit_ripples_spv)), 3),
-        nullptr,
-        eye_shader(ctx, spirv(shaders::forward_frag_low_top_ripples_spv, sizeof(shaders::forward_frag_low_top_ripples_spv)), 3)};
-    // And for the cars' meshes (CARS: the lamps' glints, a wet car's colour; Lighting::car_glints, car_wetness), each
-    // form, opaque and cut-out: the rest pay nothing for their code. Where one cannot be made, the cars draw without it.
-    SDL_GPUShader* fs_car[kEyeLights][2] = {
-        {eye_shader(ctx, spirv(shaders::forward_frag_car_spv, sizeof(shaders::forward_frag_car_spv)), 3),
-         eye_shader(ctx, spirv(shaders::forward_frag_cutout_car_spv, sizeof(shaders::forward_frag_cutout_car_spv)), 3)},
-        {eye_shader(ctx, spirv(shaders::forward_frag_low_car_spv, sizeof(shaders::forward_frag_low_car_spv)), 3),
-         eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_car_spv, sizeof(shaders::forward_frag_cutout_low_car_spv)), 3)},
-        {eye_shader(ctx, spirv(shaders::forward_frag_unlit_car_spv, sizeof(shaders::forward_frag_unlit_car_spv)), 3),
-         eye_shader(ctx, spirv(shaders::forward_frag_cutout_unlit_car_spv, sizeof(shaders::forward_frag_cutout_unlit_car_spv)), 3)},
-        {eye_shader(ctx, spirv(shaders::forward_frag_draw_car_spv, sizeof(shaders::forward_frag_draw_car_spv)), 4),
-         eye_shader(ctx, spirv(shaders::forward_frag_cutout_draw_car_spv, sizeof(shaders::forward_frag_cutout_draw_car_spv)), 4)},
-        {eye_shader(ctx, spirv(shaders::forward_frag_low_top_car_spv, sizeof(shaders::forward_frag_low_top_car_spv)), 3),
-         eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_top_car_spv, sizeof(shaders::forward_frag_cutout_low_top_car_spv)), 3)}};
+    // The eyes' forms of the fragment shader (forward.frag; make_eye_shaders), as compiled: the reflection map's and
+    // the mirrors' pipelines are made of these (their passes read every part from the uniforms), the eyes' of them too
+    // unless the first frames' switches are others (then made for those).
+    EyeShaders compiled;
+    const bool made = make_eye_shaders(ShaderSwitches{}, compiled);
     auto release = [&] {
-        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
+        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
-        for (SDL_GPUShader* sh : fs_ripples)
-            if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
-        for (auto& form : fs_car)
-            for (SDL_GPUShader* sh : form)
-                if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
-        for (SDL_GPUShader* sh : {fs_low_ground[0], fs_low_ground[1], fs_low_whole[0], fs_low_whole[1]})
-            if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
+        release_eye_shaders(compiled);
     };
-    if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit || !fs_draw || !fs_cut_draw || !fs_low_top || !fs_cut_low_top) {
+    if (!vs1 || !vs || !made) {
         release();
         return;
     }
@@ -468,20 +425,24 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
 #endif
     // The eyes' shaders are kept, for their pipelines with another number of samples (prepare_samples).
     eye_vs_ = vs;
-    SDL_GPUShader* const forms[kEyeLights][2] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}, {fs_draw, fs_cut_draw}, {fs_low_top, fs_cut_low_top}};
-    for (int e = 0; e < kEyeLights; ++e) {
-        eye_fs_[e][0] = forms[e][0], eye_fs_[e][1] = forms[e][1], eye_ripples_[e] = fs_ripples[e];
-        if (fs_car[e][0] && fs_car[e][1]) eye_car_fs_[e][0] = fs_car[e][0], eye_car_fs_[e][1] = fs_car[e][1];
-        else for (SDL_GPUShader*& sh : fs_car[e]) if (sh) SDL_ReleaseGPUShader(ctx.device(), sh), sh = nullptr;
-    }
-    for (int k = 0; k < 2; ++k) eye_ground_fs_[k] = fs_low_ground[k], eye_whole_fs_[k] = fs_low_whole[k];
-    EyeSet first;
-    make_eye_set(first, target.samples);
-    swap_eye_set(first); // (first: none)
+    SDL_GPUShader *fs = compiled.fs[TileLights][0], *fs_cut = compiled.fs[TileLights][1];
+    SDL_GPUShader *car = compiled.car[TileLights][0], *car_cut = compiled.car[TileLights][1];
     create_reflection_resources(vs1, fs, fs_cut);
     // (The mirrors' in the cars' form, whatever they show: the cars behind glint in them; the pass is small.)
-    create_mirror_resources(vs1, mv ? vs : nullptr, fs_car[TileLights][0] ? fs_car[TileLights][0] : fs,
-                            fs_car[TileLights][1] ? fs_car[TileLights][1] : fs_cut);
+    create_mirror_resources(vs1, mv ? vs : nullptr, car ? car : fs, car_cut ? car_cut : fs_cut);
+    const ShaderSwitches first = first_light ? switches_for(*first_light) : ShaderSwitches{};
+    EyeShaders own;
+    if (first != ShaderSwitches{} && make_eye_shaders(first, own)) {
+        eye_shaders_ = own, switches_ = first;
+        log_switches(first);
+        release_eye_shaders(compiled); // (the pipelines made of them keep what they need)
+    } else {
+        release_eye_shaders(own);
+        eye_shaders_ = compiled;
+    }
+    EyeSet first_set;
+    make_eye_set(first_set, target.samples);
+    swap_eye_set(first_set); // (first: none)
     if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
     SDL_GPUDevice* device = ctx.device();
@@ -1377,6 +1338,8 @@ SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
 }
 
 void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
+    // The eyes' shaders for this frame's switches (between frames: those of the last are still the GPU's).
+    specialize(switches_for(light));
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
     light_stats_ = {};
     draw_wet_lamps(cmd, light, views);
@@ -1770,6 +1733,113 @@ void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3
     SDL_PushGPUFragmentUniformData(cmd, 3, &list, Uint32(sizeof(list.count) + keep * LightGrid::kVec4s * 16));
 }
 
+namespace {
+
+// The eyes' fragment shader's forms (forward.frag, compile_shaders.py): each EyeLights' opaque and cut-out; theirs with
+// RIPPLES (none for DrawLights) and CARS; LowLights' for the ground and whole (EyePipelines::ground, whole).
+struct Spv {
+    const unsigned char* code;
+    size_t size;
+};
+#define OPENAC_SPV(name) Spv{shaders::name##_spv, sizeof(shaders::name##_spv)}
+const Spv kEyeForms[5][2] = {{OPENAC_SPV(forward_frag), OPENAC_SPV(forward_frag_cutout)},
+                             {OPENAC_SPV(forward_frag_low), OPENAC_SPV(forward_frag_cutout_low)},
+                             {OPENAC_SPV(forward_frag_unlit), OPENAC_SPV(forward_frag_cutout_unlit)},
+                             {OPENAC_SPV(forward_frag_draw), OPENAC_SPV(forward_frag_cutout_draw)},
+                             {OPENAC_SPV(forward_frag_low_top), OPENAC_SPV(forward_frag_cutout_low_top)}};
+const Spv kEyeRipples[5] = {OPENAC_SPV(forward_frag_ripples), OPENAC_SPV(forward_frag_low_ripples), OPENAC_SPV(forward_frag_unlit_ripples),
+                            Spv{nullptr, 0}, OPENAC_SPV(forward_frag_low_top_ripples)};
+const Spv kEyeCars[5][2] = {{OPENAC_SPV(forward_frag_car), OPENAC_SPV(forward_frag_cutout_car)},
+                            {OPENAC_SPV(forward_frag_low_car), OPENAC_SPV(forward_frag_cutout_low_car)},
+                            {OPENAC_SPV(forward_frag_unlit_car), OPENAC_SPV(forward_frag_cutout_unlit_car)},
+                            {OPENAC_SPV(forward_frag_draw_car), OPENAC_SPV(forward_frag_cutout_draw_car)},
+                            {OPENAC_SPV(forward_frag_low_top_car), OPENAC_SPV(forward_frag_cutout_low_top_car)}};
+const Spv kEyeGround[2] = {OPENAC_SPV(forward_frag_low_ground), OPENAC_SPV(forward_frag_cutout_low_ground)};
+const Spv kEyeWhole[2] = {OPENAC_SPV(forward_frag_low_whole), OPENAC_SPV(forward_frag_cutout_low_whole)};
+#undef OPENAC_SPV
+
+} // namespace
+
+void log_switches(const ShaderSwitches& s) {
+    std::printf("the eyes' shaders made for the switches: %s light, shadows %s, reflection %s, wet %s, haze %s\n",
+                s.linear == 2 ? "either" : s.linear ? "linear" : "display space", s.shadows ? "on" : "out", s.reflection ? "on" : "out",
+                s.wet ? "on" : "out", s.haze ? "on" : "out");
+}
+
+ShaderSwitches ForwardRenderer::switches_for(const Lighting& light) const {
+    ShaderSwitches s;
+    if (!specialized_) return s;
+    s.linear = light.linear ? 1 : 0;
+    s.shadows = shadows();
+    s.reflection = reflection_options_.size > 0;
+    s.wet = light.may_wet || light.wetness > 0 || light.water > 0 || light.puddles || light.car_wetness > 0;
+    s.haze = light.may_haze || light.sun_haze > 0;
+    return s;
+}
+
+bool ForwardRenderer::make_eye_shaders(const ShaderSwitches& s, EyeShaders& out) {
+    // (forward.frag's constant_id: kLinear 0, kShadows 1, kReflection 2, kWet 3, kHaze 4; 2 as compiled.)
+    const std::vector<std::pair<uint32_t, int32_t>> values = {
+        {0, s.linear}, {1, s.shadows ? 2 : 0}, {2, s.reflection ? 2 : 0}, {3, s.wet ? 2 : 0}, {4, s.haze ? 2 : 0}};
+    const auto make = [&](const Spv& spv, Uint32 uniform_buffers) -> SDL_GPUShader* {
+        if (!spv.code) return nullptr;
+        const std::vector<uint32_t> code = specialize_spirv(spv.code, spv.size, values);
+        if (code.empty()) return nullptr;
+        return eye_shader(ctx_, gr::ShaderCode{reinterpret_cast<const unsigned char*>(code.data()), code.size() * 4, nullptr, nullptr, nullptr, nullptr},
+                          uniform_buffers);
+    };
+    for (int e = 0; e < kEyeLights; ++e) {
+        const Uint32 buffers = e == DrawLights ? 4 : 3; // (each draw's own list: a fourth)
+        for (int k = 0; k < 2; ++k) out.fs[e][k] = make(kEyeForms[e][k], buffers);
+        out.ripples[e] = make(kEyeRipples[e], buffers);
+        // (A car's form where both are made, else the cars draw without it.)
+        for (int k = 0; k < 2; ++k) out.car[e][k] = make(kEyeCars[e][k], buffers);
+        if (!out.car[e][0] || !out.car[e][1])
+            for (SDL_GPUShader*& sh : out.car[e])
+                if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh), sh = nullptr;
+    }
+    for (int k = 0; k < 2; ++k) out.ground[k] = make(kEyeGround[k], 3), out.whole[k] = make(kEyeWhole[k], 3);
+    for (const auto& form : out.fs)
+        if (!form[0] || !form[1]) return false;
+    return true;
+}
+
+void ForwardRenderer::release_eye_shaders(EyeShaders& shaders) {
+    SDL_GPUDevice* d = ctx_.device();
+    for (int e = 0; e < kEyeLights; ++e)
+        for (SDL_GPUShader*& sh : {std::ref(shaders.fs[e][0]), std::ref(shaders.fs[e][1]), std::ref(shaders.ripples[e]), std::ref(shaders.car[e][0]),
+                                   std::ref(shaders.car[e][1])})
+            if (sh) SDL_ReleaseGPUShader(d, sh), sh = nullptr;
+    for (SDL_GPUShader*& sh : {std::ref(shaders.ground[0]), std::ref(shaders.ground[1]), std::ref(shaders.whole[0]), std::ref(shaders.whole[1])})
+        if (sh) SDL_ReleaseGPUShader(d, sh), sh = nullptr;
+}
+
+bool ForwardRenderer::specialize(const ShaderSwitches& s) {
+    if (s == switches_ || !eye_vs_) return true;
+    EyeShaders next;
+    if (!make_eye_shaders(s, next)) {
+        release_eye_shaders(next);
+        LOG_WARN("forward renderer: the eyes' shaders for other switches cannot be made: %s", SDL_GetError());
+        return false;
+    }
+    std::swap(eye_shaders_, next);
+    EyeSet set;
+    if (!make_eye_set(set, target_.samples)) {
+        release_eye_set(set);
+        std::swap(eye_shaders_, next);
+        release_eye_shaders(next);
+        LOG_WARN("forward renderer: the eyes' pipelines for other switches cannot be made: %s", SDL_GetError());
+        return false;
+    }
+    swap_eye_set(set);
+    release_eye_set(set);    // (the last ones: released when the frames drawn with them are done)
+    release_eye_set(spare_); // (another count of samples': made again from these when wanted)
+    release_eye_shaders(next);
+    switches_ = s;
+    log_switches(s);
+    return true;
+}
+
 bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
     release_eye_set(set);
     const PipelineTarget pt{target_.color, target_.depth, samples, target_.views, target_.density_map, false};
@@ -1777,13 +1847,13 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
     marked.keep_alpha = true;
     for (int e = 0; e < kEyeLights; ++e) {
         EyePipelines& p = set.eyes[e];
-        SDL_GPUShader *opaque = eye_fs_[e][0], *cut = eye_fs_[e][1];
+        SDL_GPUShader *opaque = eye_shaders_.fs[e][0], *cut = eye_shaders_.fs[e][1];
         p.opaque = mesh_pipeline(eye_vs_, opaque, Opaque, pt);
         p.cutout = mesh_pipeline(eye_vs_, cut, Cutout, pt);
         p.blended = mesh_pipeline(eye_vs_, cut, Blended, pt);
         p.cutout_marked = mesh_pipeline(eye_vs_, cut, Cutout, marked);
         p.blended_marked = mesh_pipeline(eye_vs_, cut, Blended, marked);
-        if (eye_ripples_[e]) p.rippling = mesh_pipeline(eye_vs_, eye_ripples_[e], Opaque, pt);
+        if (eye_shaders_.ripples[e]) p.rippling = mesh_pipeline(eye_vs_, eye_shaders_.ripples[e], Opaque, pt);
         const auto five = [&](EyePipelines::Five& f, SDL_GPUShader* op, SDL_GPUShader* cu) {
             if (!op || !cu) return;
             f.opaque = mesh_pipeline(eye_vs_, op, Opaque, pt);
@@ -1792,8 +1862,9 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
             f.cutout_marked = mesh_pipeline(eye_vs_, cu, Cutout, marked);
             f.blended_marked = mesh_pipeline(eye_vs_, cu, Blended, marked);
         };
-        five(p.car, eye_car_fs_[e][0], eye_car_fs_[e][1]);
-        if (e == LowLights) five(p.ground, eye_ground_fs_[0], eye_ground_fs_[1]), five(p.whole, eye_whole_fs_[0], eye_whole_fs_[1]);
+        five(p.car, eye_shaders_.car[e][0], eye_shaders_.car[e][1]);
+        if (e == LowLights)
+            five(p.ground, eye_shaders_.ground[0], eye_shaders_.ground[1]), five(p.whole, eye_shaders_.whole[0], eye_shaders_.whole[1]);
     }
     set.sky = sky_pipeline(pt);
     set.rain = rain_pipeline(pt, false);
@@ -1846,11 +1917,7 @@ ForwardRenderer::~ForwardRenderer() {
     if (wet_blank_) SDL_ReleaseGPUTexture(d, wet_blank_);
     release_eye_set(spare_);
     if (eye_vs_) SDL_ReleaseGPUShader(d, eye_vs_);
-    for (int e = 0; e < kEyeLights; ++e)
-        for (SDL_GPUShader* sh : {eye_fs_[e][0], eye_fs_[e][1], eye_ripples_[e], eye_car_fs_[e][0], eye_car_fs_[e][1]})
-            if (sh) SDL_ReleaseGPUShader(d, sh);
-    for (SDL_GPUShader* sh : {eye_ground_fs_[0], eye_ground_fs_[1], eye_whole_fs_[0], eye_whole_fs_[1]})
-        if (sh) SDL_ReleaseGPUShader(d, sh);
+    release_eye_shaders(eye_shaders_);
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling, e.car.opaque,
                                            e.car.cutout, e.car.blended, e.car.cutout_marked, e.car.blended_marked, e.ground.opaque,

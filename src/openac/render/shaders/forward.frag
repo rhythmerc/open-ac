@@ -190,6 +190,17 @@ layout(set = 3, binding = 2) uniform MirrorUniforms {
 
 layout(location = 0) out vec4 o_color;
 
+// The drive's switches (render/forward.h ShaderSwitches), as specialization constants: 2 as compiled, read from the
+// uniforms at each draw; the renderer patches 0 (or 1) in where the drive's settings rule a part out for all of it
+// (Vanilla's display space, no rain, no haze, no shadow or reflection map), so that its code is left out: what the GPU
+// runs is that drive's, and a part switched off to time it is gone from the shader, not passed over.
+layout(constant_id = 0) const int kLinear = 2;     // lit in linear light: 0 never, 1 always, 2 where target.w is 1
+layout(constant_id = 1) const int kShadows = 2;    // 0: no shadow maps (render/forward.h ShadowOptions size 0)
+layout(constant_id = 2) const int kReflection = 2; // 0: no reflection map (a material mirrors the sky's colour)
+layout(constant_id = 3) const int kWet = 2;        // 0: never wet (no water's mirror, puddles, lamps on water or wet car)
+layout(constant_id = 4) const int kHaze = 2;       // 0: no haze towards the sun
+bool linear_light() { return kLinear == 2 ? target.w > 0.5 : kLinear == 1; }
+
 #include "sky.glsl"
 
 // From the pixel's place to the eye that sees it.
@@ -779,7 +790,7 @@ void main() {
     const mediump vec4 to_sun = sun; // (its direction and strength in half precision; full in the uniforms, for the sky's disc)
     const mediump float sun_facing = max(dot(shape, to_sun.xyz), 0.0);
     const bool detail_normals = layers.x > 1.5 && layers.x < 2.5 && scale_v.z > 0.5;
-    const mediump float shade = sky_sun.w > 0.5 ? 1.0 : sun_facing > 0.0 || detail_normals ? sunlight(shape, sun_facing) : 0.0;
+    const mediump float shade = kShadows == 0 || sky_sun.w > 0.5 ? 1.0 : sun_facing > 0.0 || detail_normals ? sunlight(shape, sun_facing) : 0.0;
     mediump float shine = 1.0;                    // the specular's weight
     mediump float exponent = max(material.w, 1.0); // the specular's exponent
     mediump float mirror = fresnel.w > 0.5 ? c.a : 1.0; // the reflection's weight
@@ -814,9 +825,9 @@ void main() {
     // across a pixel; far off, where the hollows' mipmaps average them away, the edge widens by as much as they vary
     // (3 mm), so the share of the road under water stays about what it is near.
     // (A wet car darker as far as it sees the sky: car.z, 0 dry; the cars' form alone.)
-    mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0;
-    CAR_ONLY(soak -= car.z * open_sky * open_sky;)
-    if (puddle_at.z > 0.0) {
+    mediump float pooled = 0.0, water_cap = kWet == 0 ? 0.0 : water.x, water_spec = kWet == 0 ? 0.0 : water.y, soak = 1.0;
+    CAR_ONLY(if (kWet != 0) soak -= car.z * open_sky * open_sky;)
+    if (kWet != 0 && puddle_at.z > 0.0) {
         const vec2 st = (v_world.xz - puddle_at.xy) * puddle_at.z;
         const mediump vec2 pm = textureLod(u_mirror, vec3(st, 0.0), 0.0).rg;
         const vec2 rim = abs(st - 0.5);
@@ -837,7 +848,7 @@ void main() {
         water_spec = mix(water.y * gloss, puddle_look.w, pooled);
         soak = mix(mix(puddle_by.w, 1.0, soaked), puddle_look.x, pooled);
     }
-    const mediump vec3 base = (target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
+    const mediump vec3 base = (linear_light() ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
     mediump vec3 n = shape;
     if (detail_normals) {
         // The detail normal map: a normal in the frame of the UVs (red along u, green along v, blue out), the frame
@@ -864,12 +875,12 @@ void main() {
     if (water_spec > 0.0) shine = max(shine, water_spec / max(specular, 1e-3)); // (the water's highlight: specular x shine at least water.y)
     // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
     mediump float from_above = 0.75 + 0.25 * n.y;
-    if (target.w > 0.5) from_above = pow(from_above, 2.2);
+    if (linear_light()) from_above = pow(from_above, 2.2);
     const mediump vec3 emitted = emission.rgb;
     mediump vec3 glow = emitted * (emissive.y > 0.5 ? vec3(1.0) : base);
     if (emissive.x > 0.5) {
         const mediump vec4 e = texture(u_detail_a, v_uv, sun_color.w);
-        glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
+        glow *= emissive.x > 1.5 ? vec3(e.r) : linear_light() ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)) / emissive.z, 1.0);
     const mediump vec3 ambient_here = mix(cabin.rgb, ambient.rgb, open_sky);
@@ -920,7 +931,7 @@ void main() {
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.
     const mediump vec3 highlight = sun_light * (specular * shine * spec);
-    if (target.w < 0.5) lit += highlight;
+    if (!linear_light()) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
     if (fresnel.z > 0.0 || water_cap > 0.0) {
@@ -951,10 +962,10 @@ void main() {
         mediump vec3 added = vec3(0.0);
         if (share > 0.0) {
             mediump vec3 seen;
-            if (layers.w > 0.5) {
+            if (kReflection != 0 && layers.w > 0.5) {
                 const mediump float level = max(log2(layers.w / exponent), 0.0);
                 seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
-                if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
+                if (linear_light()) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
             } else {
                 seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
             }
@@ -967,7 +978,7 @@ void main() {
         if (pooled > 0.0) lit *= 1.0 - pooled * water_share * (2.0 - water_share);
         // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
         // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).
-        if (water.z > 0.5) {
+        if (kWet != 0 && water.z > 0.5) {
             const mediump vec3 up = vec3(r.x, max(r.y, 0.0), r.z);
             const mediump vec2 o = up.xz / max(abs(up.x) + up.y + abs(up.z), 1e-4);
             // In a puddle brighter: standing water's level glassy surface gathers a lamp's image tight where the wet
@@ -978,7 +989,7 @@ void main() {
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
         // (In linear light not at all where it would add under a quarter of a level of 255.)
-        if (target.w < 0.5)
+        if (!linear_light())
             lit += added;
         else if (max(added.r, max(added.g, added.b)) > 1.0 / 1024.0)
             lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + added, vec3(2.2));
@@ -996,8 +1007,8 @@ void main() {
         // would lift what is dark far more than AC's.
         // Towards the sun the haze shines with its light (the droplets throw it onwards): a wide lobe and a narrow one.
         const mediump float s = max(-dot(v, haze_way.xyz), 0.0), s2 = s * s, s4 = s2 * s2;
-        const mediump float sunny = haze.w * s2 * (0.3 + 0.7 * s4 * s4);
-        if (target.w > 0.5) {
+        const mediump float sunny = kHaze == 0 ? 0.0 : haze.w * s2 * (0.3 + 0.7 * s4 * s4);
+        if (linear_light()) {
             const mediump vec3 shown = mix(sqrt(max(lit, vec3(0.0))), mix(sqrt(max(fog.rgb, vec3(0.0))), haze.rgb, sunny), share);
             lit = shown * shown;
         } else {

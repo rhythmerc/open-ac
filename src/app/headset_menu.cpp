@@ -480,6 +480,9 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("The track's pieces drawn by the way to their nearest point; off: AC's rule, to their middle, as from its "
                           "cockpit. Not on a streamed track");
     ImGui::EndDisabled();
+    ImGui::Checkbox("Shaders by drive", &live.specialized);
+    ImGui::SetItemTooltip("The eyes' shaders made without what this drive can never have (rain, haze, shadows, reflection; display or "
+                          "linear light), made again when that changes; off: every part read at each draw, as compiled");
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
     ImGui::Checkbox("Record races", &live.record_races);

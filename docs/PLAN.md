@@ -298,6 +298,19 @@ its nine views (a far pole's edge, a lamp's glint, up to 23); the sun's highligh
 in full precision (in half, a glossy board's highlight banded and a fence's cover moved by a sample). The Quest's time
 to be measured.
 
+**The eyes' shaders made for the drive** (2026-12-20). Parts of the eyes' shader a drive can never use are left out of
+the code the GPU runs: forward.frag's specialization constants (render::ShaderSwitches): display space or linear light,
+the shadow maps, the reflection map, wet surfaces (the rain off, or neither the road nor the cars wet by it), the haze
+towards the sun. SDL_GPU passes no specialization values to Vulkan, so the renderer writes them into the module's own
+defaults before making its shaders (render/spirv_specialize.h), and makes the eyes' pipelines again when the switches a
+frame asks for change (a setting changed, or rain where the drive had none: then with its code); the reflection map's
+and the mirrors' passes keep every part, read from the uniforms. `--specialize on|off` and the debug panel's Display ›
+Shaders by drive (off: as compiled, for comparisons); a form so made counted: `tools/shader-stats.py --mesa <build>
+lean=LIGHTS_LOW@linear=1,wet=0`. By Mesa's compiler none of the lean, cut-out, unlit or car forms changes its 12
+registers; their instructions 14% fewer in an Enhanced dry drive, 24% fewer in a Vanilla one (the lean form 2130 ->
+1824 -> 1618, its texture reads 58 -> 46); the tile form's 24 registers go to 16 (4 -> 6 waves). The picture the same
+to the pixel on and off; the Quest's time to be measured.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the

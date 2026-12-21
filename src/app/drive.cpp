@@ -1844,6 +1844,9 @@ void Drive::shade_sun() {
     light_.steady_reflections = look_.steady_reflections;
     light_.car_glints = look_.car_glints;
     light_.car_wetness = look_.raining() && look_.car_wet ? rain_.wetness : 0.0f;
+    // What this drive's settings leave possible at all (render::ShaderSwitches): wet surfaces only with the rain on, the
+    // haze towards the sun only with its switch; else the eyes' shaders are made without their code.
+    light_.may_wet = look_.raining() && (look_.wet || look_.car_wet), light_.may_haze = weather_ && look_.sun_haze;
     // The rain landing on the road past the splashes drawn about the eyes (light/drops.h): inside 7 m they stand for it.
     const light::RainLanding g = light_.puddles && look_.ripples ? light::rain_landing(rain_.intensity) : light::RainLanding{};
     light_.landing.at_once = g.at_once, light_.landing.life = g.life, light_.landing.splash = g.splash, light_.landing.light = g.light;

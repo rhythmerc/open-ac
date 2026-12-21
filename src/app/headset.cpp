@@ -272,6 +272,7 @@ struct HeadsetScene {
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual bool lights_low() const { return true; }
     virtual std::optional<bool> low_forms() const { return std::nullopt; } // (HeadsetOptions::low_forms; none: opt's)
+    virtual std::optional<bool> specialized() const { return std::nullopt; } // (HeadsetOptions::specialized; none: opt's)
     virtual float lights_scale() const { return 1; }
     // The lights on the ground (HeadsetOptions::ground_lights, ground_show): the debug panel's choice.
     virtual bool ground_lights(bool given) const { return given; }
@@ -404,6 +405,7 @@ struct DriveScene : HeadsetScene {
     int lights_per_tile() const override { return chosen.lights_per_tile; }
     bool lights_low() const override { return chosen.lights_low; }
     std::optional<bool> low_forms() const override { return chosen.low_forms; }
+    std::optional<bool> specialized() const override { return chosen.specialized; }
     float lights_scale() const override { return chosen.lights_scale; }
     bool car_placement(gt3r::render::Mat4& at) const override { return at = drive->car_placement(), true; }
     bool ground_lights(bool) const override { return chosen.ground_lights; }
@@ -938,7 +940,7 @@ struct DriveScene : HeadsetScene {
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.pad_steering = drive->pad_steering();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
-        live.low_forms = chosen.low_forms;
+        live.low_forms = chosen.low_forms, live.specialized = chosen.specialized;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
         live.lights_scale = chosen.lights_scale;
@@ -997,7 +999,7 @@ struct DriveScene : HeadsetScene {
         chosen.taa_sharpen = live.taa_sharpen, chosen.taa_sharpen_by_size = live.taa_sharpen_by_size;
         chosen.compositor_sharpen = live.compositor_sharpen;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
-        chosen.low_forms = live.low_forms;
+        chosen.low_forms = live.low_forms, chosen.specialized = live.specialized;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
@@ -1130,7 +1132,8 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}),
-                             render::MirrorOptions{opt.mirror_size});
+                             render::MirrorOptions{opt.mirror_size}, &scene.lighting());
+            renderer->set_specialized(opt.specialized);
             renderer->set_lights_low_share(opt.lights_low_share);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_ground_rows(opt.ground_rows);
@@ -1312,6 +1315,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             }
             fr.set_grass(scene.grass().value_or(opt.grass));
             fr.set_moon_shadows(scene.moon_shadows().value_or(opt.moon_shadows));
+            fr.set_specialized(scene.specialized().value_or(opt.specialized)); // (its shaders made again at upload_lights)
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;

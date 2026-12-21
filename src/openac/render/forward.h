@@ -227,6 +227,22 @@ struct Lighting {
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
     // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
     bool linear = false;
+    // What the drive's settings leave possible at all, for the eyes' shaders (ShaderSwitches): wet (rain on the
+    // surfaces or the cars: wetness, water, puddles, car_wetness) and the haze towards the sun (sun_haze). False: never
+    // this drive, their code left out (a frame that has them all the same is drawn with it, made again).
+    bool may_wet = true, may_haze = true;
+};
+
+// The eyes' shader's switches (forward.frag's specialization constants), from the drive's settings
+// (ForwardRenderer::switches_for): what a drive can never have is left out of the code the GPU runs; and a part turned
+// off to time it is gone from the shader rather than passed over.
+struct ShaderSwitches {
+    int linear = 2;         // 0 display space, 1 linear light, 2 either (Lighting::linear read at each draw)
+    bool shadows = true;    // false: no shadow maps (ShadowOptions size 0)
+    bool reflection = true; // false: no reflection map (ReflectionOptions size 0)
+    bool wet = true;        // false: never wet (Lighting::may_wet)
+    bool haze = true;       // false: no haze towards the sun (Lighting::may_haze)
+    bool operator==(const ShaderSwitches&) const = default;
 };
 
 struct ShadowOptions {
@@ -303,8 +319,10 @@ public:
         Uint32 views = 1;  // 2: multiview passes (the device's SDL_PROP_GPU_DEVICE_MAX_VIEWS_NUMBER >= 2)
         bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
+    // `first_light`: the first frames' lighting, so that the eyes' shaders are made for its drive's switches at once
+    // (null: as compiled, made again for them at the first frame).
     ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {},
-                    const ReflectionOptions& reflection = {}, const MirrorOptions& mirror = {});
+                    const ReflectionOptions& reflection = {}, const MirrorOptions& mirror = {}, const Lighting* first_light = nullptr);
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
@@ -406,6 +424,12 @@ public:
     // with the lights on the ground's look-up, the rest without, none with the sixteen texels' search (forward.frag
     // LOW_GROUND, LOW_SEARCH). False: every mesh in the whole form, both in it (as before 2026-12-20), for comparisons.
     void set_low_forms(bool lean) { low_forms_ = lean; }
+    // The eyes' shaders made for the drive's switches (true; switches_for), or as compiled, every part read from the
+    // uniforms at each draw (false: for comparisons). Their pipelines made again (upload_lights) whenever the switches
+    // a frame asks for change: a setting changed, or a frame needing a part left out.
+    void set_specialized(bool on) { specialized_ = on; }
+    ShaderSwitches switches_for(const Lighting& light) const;
+    const ShaderSwitches& switches() const { return switches_; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
     int lit_draws() const { return lit_draws_; }
@@ -782,10 +806,18 @@ private:
     };
     EyeSet spare_;
     SDL_GPUShader* eye_vs_ = nullptr;
-    SDL_GPUShader* eye_fs_[kEyeLights][2] = {}; // opaque, cut-out
-    SDL_GPUShader* eye_ripples_[kEyeLights] = {};
-    SDL_GPUShader* eye_car_fs_[kEyeLights][2] = {}; // opaque, cut-out
-    SDL_GPUShader* eye_ground_fs_[2] = {}, *eye_whole_fs_[2] = {}; // LowLights' (EyePipelines::ground, whole)
+    // The eyes' fragment shaders, each form (forward.frag), made for a set of switches.
+    struct EyeShaders {
+        SDL_GPUShader* fs[kEyeLights][2] = {}; // opaque, cut-out
+        SDL_GPUShader* ripples[kEyeLights] = {};
+        SDL_GPUShader* car[kEyeLights][2] = {}; // opaque, cut-out
+        SDL_GPUShader* ground[2] = {}, *whole[2] = {}; // LowLights' (EyePipelines::ground, whole)
+    } eye_shaders_;
+    bool make_eye_shaders(const ShaderSwitches& s, EyeShaders& out); // false: a form every pass needs not made
+    void release_eye_shaders(EyeShaders& shaders);
+    ShaderSwitches switches_;   // those of eye_shaders_
+    bool specialized_ = true;   // set_specialized's
+    bool specialize(const ShaderSwitches& s); // the eyes' shaders and pipelines made for these (false: kept as they were)
     bool low_forms_ = true;    // set_low_forms's
     bool ground_bound_ = false; // the eyes' pass has its ground pipelines bound
     bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
