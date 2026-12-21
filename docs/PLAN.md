@@ -322,6 +322,31 @@ little, so not it), Spa's 10%, the Highlands' 3%, the Nordschleife and SRP's Shi
 mirrors; at Shibaura the pass has lights by day). The picture the same on and off. `--plain-forms on|off` and the debug
 panel's Display › Plain; the headset's log counts its draws; the Quest's time to be measured.
 
+**The Quest's times for these, and triangles against pixels** (2026-12-21, ad95b29). Parked with the eyes fixed (render
+scale 0.8, TAA and space warp on, 2x MSAA), VrApi's App= over 10 s, A/B/A in turn; clocks 599 to 640 MHz, PLS 0.
+Qualcomm's own counts (`tools/shader-stats.py`, full registers): half precision took the lean form 12 -> 10, the ground's
+13 -> 11, the cut-out 12 -> 11, the unlit 11 -> 10; the drive's switches (Enhanced dry) the lean and unlit to 9; the plain
+form 8. Times:
+
+| at | switch | on | off | saved |
+|---|---|---|---|---|
+| Magione 14:00, Enhanced | shaders by drive | 19.29 to 19.34 | 19.57 | 0.25 ms |
+| Magione 14:00, Vanilla | shaders by drive | 18.02 to 18.04 | 18.71 | 0.68 ms |
+| Magione 14:00, Enhanced | plain form | 19.32 to 19.34 | 19.31 | nothing |
+| Barcelona 22:30, Enhanced | lean forms | 20.44 to 20.47 | 21.00 | 0.55 ms |
+| Barcelona 22:30, Enhanced | shaders by drive | 20.47 | 20.76 | 0.3 ms |
+| Barcelona 0:30, Enhanced | moon shadows (off saves) | 20.34 to 20.48 | 19.67 (at 599 MHz against 640) | 0.7 to 0.8 ms |
+| Nordschleife 11:45, Vanilla, 991 | own draw distances | 22.73 to 22.75 | 23.05 | 0.3 ms |
+
+The plain form gains nothing on the Quest though Qualcomm's compiler gives it 8 registers against 9: what it leaves out
+was a branch its pixels already passed over. Triangles against pixels: render scale 1.0 against 0.25 (eyes at 0.31 of
+the size), Magione alone and Highlands at the back of ten GT86s held on the grid: App 20.6 -> 15.1 and 22.9 -> 17.5 ms,
+but the small runs at 492 MHz (the GPU less loaded) against 640; scaled to 640, the work that does not shrink with the
+pixels (TAA's upscaling aside) is about 7.3 of 21.3 ms alone and 11.4 of 24.4 behind the grid: a third and a half, not
+the 10 to 25% guessed. The render-stage trace (`ovrgpuprofiler -e`, then `-t 0.5`) at 1.0: binning 3.2 ms a frame alone
+(14% of the GPU's stages), 5.6 behind the grid (23%), before each bin's own vertices in its render stage. So triangles
+(and draws) are worth cutting: the own car's seat bake, opponents' levels, the track's hidden pieces.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the

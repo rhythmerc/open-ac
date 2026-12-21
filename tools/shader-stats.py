@@ -117,7 +117,7 @@ def main():
         forms = []
         for f in a.forms:
             name, _, defs = f.partition("=")
-            spirv("forward.frag", defs.split("+"), t / f"{name}.spv")
+            spirv("forward.frag", defs.split("+"), t / f"{name}.spv", a.source)
             forms.append(name)
         subprocess.run(["adb", "shell", "mkdir", "-p", REMOTE], check=True)
         subprocess.run(["adb", "push", str(t / "shader_stats"), str(t / "vert.spv"), *[str(t / f"{n}.spv") for n in forms], REMOTE],
