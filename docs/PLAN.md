@@ -277,6 +277,27 @@ fragment shader's executable "Mesh Shader". The eyes' forms in full-precision re
 the lights at low resolution 11 (12 before f05dfc3), the cut-out ones 12, without lights 9. The eyes' time follows the
 registers, but not alone (docs/LIGHTING.md, "Their cost in the eyes, part by part").
 
+**The eyes' registers, by Mesa's compiler** (2026-12-20). Away from the headset, Mesa's Vulkan driver for Adreno
+(Turnip) makes the same pipelines on the PC for a fake Adreno 740, the Quest 3's GPU (its drm-shim: no GPU there), and
+gives the same statistics: `tools/shader-stats.py --mesa <build> <forms>` (`--source <folder>`: another version of
+forward.frag, to compare). Its compiler is not Qualcomm's, so its counts are its own (in vec4 registers, half and full
+together; waves at once a core 2 x floor(48 / registers): 16 registers 6 waves, 12 8, 9 10): which way a change moves
+them, not what the headset will count. The build, in the melee-xr box (bison, flex and m4 from Ubuntu's packages
+unpacked in a folder of their own, `apt-get download`; meson and mako from pip): Mesa's source, then `meson setup
+<build> -Dbuildtype=release -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dtools=drm-shim
+-Dfreedreno-kmds=msm -Dglx=disabled -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dopengl=false -Dllvm=disabled
+-Dzstd=disabled -Dexpat=disabled -Dvulkan-layers=` and `ninja -C <build>`. `tools/shader_stats.c <vert> <frag> 2 ir`
+prints the compiled code with its registers. By it, every lean form, the cut-out ones and those without lights were
+at 16 registers, 6 waves; taking out any one of the sun's shadows, the reflection or a wet road's puddles brought them
+to 12, 8 waves: what was held across the shadow maps' reads (the material's numbers and a wet road's, worked out
+first) and the full-precision uniforms. The colours' and weights' uniforms in half precision (36% of the lean form's
+arithmetic half, 54% after) and the shadows looked up first, before the material's code: 12, 8 waves, in all of them,
+puddles included; without lights and a reflection, 9 (10 waves). The tile loop's forms (the mirrors', the reflection
+map's, a window's) 24 as before. The picture: the vanilla baseline within 2 levels but for 5 to 7 pixels in three of
+its nine views (a far pole's edge, a lamp's glint, up to 23); the sun's highlight and the alpha test's threshold stay
+in full precision (in half, a glossy board's highlight banded and a fence's cover moved by a sample). The Quest's time
+to be measured.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the

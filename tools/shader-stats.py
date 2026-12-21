@@ -2,13 +2,19 @@
 """The Quest's own count of registers and instructions in forms of the eyes' shader (docs/PLAN.md, "The eyes'
 registers, by the driver").
 
-    tools/shader-stats.py [--samples n] <name>=<DEFINE+DEFINE...> ...
+    tools/shader-stats.py [--samples n] [--mesa <mesa build>] [--source <dir>] <name>=<DEFINE+DEFINE...> ...
     e.g. tools/shader-stats.py low=LIGHTS_LOW cut=LIGHTS_LOW+CUTOUT unlit=NO_LIGHTS
 
 Each form is forward.frag compiled as compile_shaders.py does, with those definitions; tools/shader_stats.c, built with
 the NDK (ANDROID_NDK_HOME: in the melee-xr box, after ~/projects/xr-toolchain/env.sh), makes the eyes' pipeline of it
 on the headset over adb (in /data/local/tmp/shader-stats, not the app) and prints its fragment shader's statistics.
 Not while the app is being timed: it uses the headset's GPU driver.
+
+--mesa: on the PC instead, by Mesa's Vulkan driver for Adreno (Turnip) on a fake Adreno 740, the Quest 3's GPU (its
+drm-shim): no headset, and another compiler than Qualcomm's, so its counts are its own (docs/PLAN.md "The eyes'
+registers, by Mesa's compiler", how to build it). Its columns: waves at once a core, registers (vec4, full and half
+together), instructions, conversions between half and full, texture reads. --source: another forward.frag's folder
+(another version of it, to compare).
 """
 import argparse, os, pathlib, subprocess, tempfile
 
@@ -22,18 +28,51 @@ COLUMNS = [("Instruction count all", "instr"), ("ALU instruction count 32bit", "
            ("Half precision register footprint per shader instance", "half")]
 
 
-def spirv(source, defines, out):
+def spirv(source, defines, out, folder=None):
     raw = out.with_suffix(".raw")
     subprocess.run(["glslangValidator", "-V", "--target-env", "vulkan1.1", *[f"-D{d}" for d in defines], "-o", str(raw),
-                    str(SHADERS / source)], check=True, stdout=subprocess.DEVNULL)
+                    str(pathlib.Path(folder or SHADERS) / source)], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["spirv-opt", "-O", str(raw), "-o", str(out)], check=True)
+
+
+MESA_COLUMNS = [("Max Waves Per Core", "waves"), ("Registers used", "regs"), ("Instruction Count", "instr"),
+                ("COV Count", "cov"), ("cat5 instructions", "tex")]
+
+
+def mesa(a):
+    """The forms' statistics by Turnip on drm-shim, here."""
+    build = pathlib.Path(a.mesa).resolve()
+    env = dict(os.environ, VK_ICD_FILENAMES=str(build / "src/freedreno/vulkan/freedreno_devenv_icd.x86_64.json"),
+               LD_PRELOAD=str(build / "src/freedreno/drm-shim/libfreedreno_noop_drm_shim.so"), FD_GPU_ID="740")
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        subprocess.run(["cc", "-O1", "-o", str(t / "shader_stats"), str(ROOT / "tools/shader_stats.c"), "-lvulkan"], check=True)
+        spirv("forward.vert", ["MULTIVIEW"], t / "vert.spv")
+        print(f"{'form':<16}" + "".join(f"{h:>8}" for _, h in MESA_COLUMNS))
+        for f in a.forms:
+            name, _, defs = f.partition("=")
+            spirv("forward.frag", [d for d in defs.split("+") if d], t / f"{name}.spv", a.source)
+            out = subprocess.run([str(t / "shader_stats"), str(t / "vert.spv"), str(t / f"{name}.spv"), str(a.samples)], env=env,
+                                 capture_output=True, text=True).stdout
+            stats, part = {}, None
+            for line in out.splitlines():
+                if line.startswith("== "):
+                    part = "FS (fragment)" in line
+                elif part and ": " in line:
+                    key, _, value = line.strip().rpartition(": ")
+                    stats[key] = value
+            print(f"{name:<16}" + "".join(f"{stats.get(k, '?'):>8}" for k, _ in MESA_COLUMNS))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--samples", type=int, default=2)
+    ap.add_argument("--mesa", help="a Mesa build with Turnip and its drm-shim: the counts here, not on the headset")
+    ap.add_argument("--source", help="forward.frag's folder (another version of it)")
     ap.add_argument("forms", nargs="+")
     a = ap.parse_args()
+    if a.mesa:
+        return mesa(a)
     ndk = os.environ.get("ANDROID_NDK_HOME")
     if not ndk:
         raise SystemExit("ANDROID_NDK_HOME is not set (source ~/projects/xr-toolchain/env.sh in the melee-xr box)")
