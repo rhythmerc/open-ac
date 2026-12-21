@@ -485,10 +485,6 @@ void HeadsetMenu::draw_display(float height, Live& live) {
                           "linear light), made again when that changes; off: every part read at each draw, as compiled");
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
-    ImGui::SameLine();
-    ImGui::Checkbox("Plain", &live.plain_forms);
-    ImGui::SetItemTooltip("Where there are no lights (by day), the opaque meshes that mirror nothing, dry, in a shader without the "
-                          "reflection's code: fewer registers, more pixels shaded at once; off: in the same shader as the rest");
     ImGui::Checkbox("Record races", &live.record_races);
     ImGui::SetItemTooltip("Each race kept as it was driven, the last 10 (races/ in the app's storage; --record-races)");
     ImGui::Checkbox("Mirrors", &live.mirrors);

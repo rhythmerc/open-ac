@@ -320,7 +320,8 @@ forms (their instructions fewer, their registers the same), so there is none of 
 in the simulated headset by day with the headlamps off: Magione's grid 12% (the road; the Miata's cabin mirrors a
 little, so not it), Spa's 10%, the Highlands' 3%, the Nordschleife and SRP's Shibaura none (the Nordschleife's road
 mirrors; at Shibaura the pass has lights by day). The picture the same on and off. `--plain-forms on|off` and the debug
-panel's Display › Plain; the headset's log counts its draws; the Quest's time to be measured.
+panel's Display › Plain; the headset's log counts its draws. Taken out again the same day: on the Quest it saved nothing
+(below), as the material variants of 2026-12-11 had not.
 
 **The Quest's times for these, and triangles against pixels** (2026-12-21, ad95b29). Parked with the eyes fixed (render
 scale 0.8, TAA and space warp on, 2x MSAA), VrApi's App= over 10 s, A/B/A in turn; clocks 599 to 640 MHz, PLS 0.

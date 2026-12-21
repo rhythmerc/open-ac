@@ -224,8 +224,6 @@
 //            ground's look-up only on the ground and no search, ForwardRenderer::set_low_forms; whole: as before)
 //            --specialize on|off (the eyes' shaders made without what the drive can never have: render::ShaderSwitches;
 //            off: every part read from the uniforms, as compiled)
-//            --plain-forms on|off (where a pass has no lights, opaque meshes that mirror nothing in a shader without the
-//            reflection's code: ForwardRenderer::set_plain_forms)
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
@@ -1010,7 +1008,6 @@ int main(int argc, char** argv) {
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--low-forms" && i + 1 < argc) headset.low_forms = std::string(argv[++i]) != "whole";
         else if (a == "--specialize" && i + 1 < argc) headset.specialized = std::string(argv[++i]) != "off";
-        else if (a == "--plain-forms" && i + 1 < argc) headset.plain_forms = std::string(argv[++i]) != "off";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
         else if (a == "--ground-lights" && i + 1 < argc) {
             const char* v = argv[++i];

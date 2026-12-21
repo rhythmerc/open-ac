@@ -428,16 +428,10 @@ public:
     // uniforms at each draw (false: for comparisons). Their pipelines made again (upload_lights) whenever the switches
     // a frame asks for change: a setting changed, or a frame needing a part left out.
     void set_specialized(bool on) { specialized_ = on; }
-    // Where a pass draws without lights (by day; by night the meshes no light reaches), the opaque meshes that mirror
-    // nothing, dry, in a plain form without the reflection's code (true; plain()), after the rest of their kind; false:
-    // in the unlit form like the rest, for comparisons.
-    void set_plain_forms(bool on) { plain_forms_ = on; }
     ShaderSwitches switches_for(const Lighting& light) const;
     const ShaderSwitches& switches() const { return switches_; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
-    int plain_draws() const { return plain_draws_; } // (set_plain_forms: the eyes' opaque draws in the plain form)
-    int opaque_draws() const { return opaque_draws_; }
     int lit_draws() const { return lit_draws_; }
     // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
@@ -774,18 +768,7 @@ private:
         // ground's look-up (forward.frag LOW_GROUND; the rest's without it); and the whole form, both that and the
         // sixteen texels' search, for every mesh (LOW_GROUND, LOW_SEARCH), for comparisons.
         Five ground, whole;
-        // NoLights' alone (set_plain_forms): opaque meshes that mirror nothing (plain()), the track's and the cars', in a
-        // shader without the reflection's code (forward.frag PLAIN): fewer registers, more pixels at once.
-        SDL_GPUGraphicsPipeline *plain = nullptr, *car_plain = nullptr;
     } eye_pipelines_[kEyeLights];
-    // Whether an opaque mesh is drawn in the plain form where the pass has no lights: its material mirrors nothing
-    // (MeshSurface::fresnel_max 0) and nothing is wet (no water's mirror either).
-    static bool plain(const Queued& q, const MeshSurface* s, const Lighting& light) {
-        return (!s || s->fresnel_max <= 0) && light.wetness <= 0 && light.water <= 0 &&
-               (light.car_wetness <= 0 || !(q.item->moves || q.item->travels));
-    }
-    bool plain_forms_ = true;  // set_plain_forms's
-    bool plain_bound_ = false; // the eyes' pass has the plain pipelines bound
     // Whether a mesh in the eyes is drawn in the cars' form: a car's (moving or travelling) while their lamps glint or
     // they are wet.
     static bool car_form(const Queued& q, const Lighting& light) {
@@ -829,7 +812,6 @@ private:
         SDL_GPUShader* ripples[kEyeLights] = {};
         SDL_GPUShader* car[kEyeLights][2] = {}; // opaque, cut-out
         SDL_GPUShader* ground[2] = {}, *whole[2] = {}; // LowLights' (EyePipelines::ground, whole)
-        SDL_GPUShader* plain[2] = {}; // NoLights' plain forms, the track's and the cars' (EyePipelines::plain, car_plain)
     } eye_shaders_;
     bool make_eye_shaders(const ShaderSwitches& s, EyeShaders& out); // false: a form every pass needs not made
     void release_eye_shaders(EyeShaders& shaders);
@@ -871,7 +853,7 @@ private:
     int lights_car_ = 0;           // set_lights_car's
     bool lights_cull_draws_ = false; // set_lights_cull_draws's
     bool cars_first_ = true;         // set_cars_first's
-    int unlit_draws_ = 0, lit_draws_ = 0, plain_draws_ = 0, opaque_draws_ = 0;
+    int unlit_draws_ = 0, lit_draws_ = 0;
     // Whether a light of grid_ reaches the sphere at `center` of `radius` (set_lights_cull_draws).
     bool lit_by_grid(const gr::Vec3& center, float radius) const;
     bool form_by_draw_car_ = false; // drawing a moving item by its draw's list, up to lights_car_

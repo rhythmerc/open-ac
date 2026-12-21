@@ -60,7 +60,6 @@ public:
         bool lights_low = true;   // HeadsetOptions::lights_low
         bool low_forms = true;    // HeadsetOptions::low_forms
         bool specialized = true;  // HeadsetOptions::specialized
-        bool plain_forms = true;  // HeadsetOptions::plain_forms
         bool ground_lights = true; // HeadsetOptions::ground_lights
         bool lights_fine = false;  // HeadsetOptions::lights_low_fine 1 x 2 (else 1 x 1)
         bool ground_show = false;  // HeadsetOptions::ground_show
