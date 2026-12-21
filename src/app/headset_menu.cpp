@@ -485,6 +485,10 @@ void HeadsetMenu::draw_display(float height, Live& live) {
                           "linear light), made again when that changes; off: every part read at each draw, as compiled");
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+    ImGui::SameLine();
+    ImGui::Checkbox("Plain", &live.plain_forms);
+    ImGui::SetItemTooltip("Where there are no lights (by day), the opaque meshes that mirror nothing, dry, in a shader without the "
+                          "reflection's code: fewer registers, more pixels shaded at once; off: in the same shader as the rest");
     ImGui::Checkbox("Record races", &live.record_races);
     ImGui::SetItemTooltip("Each race kept as it was driven, the last 10 (races/ in the app's storage; --record-races)");
     ImGui::Checkbox("Mirrors", &live.mirrors);
@@ -711,25 +715,25 @@ void HeadsetMenu::draw_light(float height, Live& live) {
             if (ImGui::SliderFloat("##moonlight", &moon, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon = moon / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The moon's light at night on the road, the cars and the clouds (100% as made)");
+        ImGui::SetItemTooltip("The moon's light at night on the road, the cars and the clouds (100%% as made)");
         float night_sky = live.light_levels.night_sky * 100;
         labeled("Night sky", [&] {
             if (ImGui::SliderFloat("##night-sky", &night_sky, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.night_sky = night_sky / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The night sky's own brightness: the sky, its clouds and the far haze, not the stars, the moon or its light (100% as made)");
+        ImGui::SetItemTooltip("The night sky's own brightness: the sky, its clouds and the far haze, not the stars, the moon or its light (100%% as made)");
         float stars = live.light_levels.stars * 100;
         labeled("Stars", [&] {
             if (ImGui::SliderFloat("##stars", &stars, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.stars = stars / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The stars' brightness (100% as made)");
+        ImGui::SetItemTooltip("The stars' brightness (100%% as made)");
         float moon_glow = live.light_levels.moon_glow * 100;
         labeled("Moon glow", [&] {
             if (ImGui::SliderFloat("##moon-glow", &moon_glow, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon_glow = moon_glow / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100% as made; with Moonlit sky)");
+        ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100%% as made; with Moonlit sky)");
         if (chosen)
             std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
                         double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow));

@@ -35,6 +35,8 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("forward_frag_cutout_low_top_car", "forward.frag", ["CUTOUT", "LIGHTS_LOW", "LOW_TOP", "CARS"]),
            ("forward_frag_unlit_car", "forward.frag", ["NO_LIGHTS", "CARS"]),
            ("forward_frag_cutout_unlit_car", "forward.frag", ["CUTOUT", "NO_LIGHTS", "CARS"]),
+           ("forward_frag_unlit_plain", "forward.frag", ["NO_LIGHTS", "PLAIN"]),
+           ("forward_frag_unlit_car_plain", "forward.frag", ["NO_LIGHTS", "CARS", "PLAIN"]),
            ("forward_frag_draw_car", "forward.frag", ["DRAW_LIGHTS", "CARS"]),
            ("forward_frag_cutout_draw_car", "forward.frag", ["CUTOUT", "DRAW_LIGHTS", "CARS"]),
            ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),

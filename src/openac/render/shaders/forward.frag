@@ -934,6 +934,7 @@ void main() {
     if (!linear_light()) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
+#ifndef PLAIN // (PLAIN: a dry mesh whose material mirrors nothing, fresnel.z and water_cap 0: none of it)
     if (fresnel.z > 0.0 || water_cap > 0.0) {
         // (Standing water's surface level, whatever the road's camber under it.)
 #ifdef RIPPLES
@@ -994,6 +995,7 @@ void main() {
         else if (max(added.r, max(added.g, added.b)) > 1.0 / 1024.0)
             lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + added, vec3(2.2));
     }
+#endif
 #ifdef RIPPLES
     lit += splashes; // (above the water's mirror)
 #endif

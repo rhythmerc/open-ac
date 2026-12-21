@@ -311,6 +311,17 @@ registers; their instructions 14% fewer in an Enhanced dry drive, 24% fewer in a
 1824 -> 1618, its texture reads 58 -> 46); the tile form's 24 registers go to 16 (4 -> 6 waves). The picture the same
 to the pixel on and off; the Quest's time to be measured.
 
+**The plain form** (2026-12-21). Where a pass draws without lights (by day; by night the draws no light reaches), the
+opaque meshes whose material mirrors nothing (MeshSurface::fresnel_max 0), dry, are drawn in a form without the
+reflection's code (forward.frag PLAIN), the track's and the cars', after the rest of the opaque (the least of the
+queue's orders, so the cars still first). By Mesa's compiler the unlit form's 12 registers go to 9 (8 -> 10 waves),
+its instructions 1530 -> 1145 in an Enhanced dry drive; a cut-out form gains nothing that way (still 12), nor do the lit
+forms (their instructions fewer, their registers the same), so there is none of them. How much of the frame it covers,
+in the simulated headset by day with the headlamps off: Magione's grid 12% (the road; the Miata's cabin mirrors a
+little, so not it), Spa's 10%, the Highlands' 3%, the Nordschleife and SRP's Shibaura none (the Nordschleife's road
+mirrors; at Shibaura the pass has lights by day). The picture the same on and off. `--plain-forms on|off` and the debug
+panel's Display › Plain; the headset's log counts its draws; the Quest's time to be measured.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the

@@ -273,6 +273,7 @@ struct HeadsetScene {
     virtual bool lights_low() const { return true; }
     virtual std::optional<bool> low_forms() const { return std::nullopt; } // (HeadsetOptions::low_forms; none: opt's)
     virtual std::optional<bool> specialized() const { return std::nullopt; } // (HeadsetOptions::specialized; none: opt's)
+    virtual std::optional<bool> plain_forms() const { return std::nullopt; } // (HeadsetOptions::plain_forms; none: opt's)
     virtual float lights_scale() const { return 1; }
     // The lights on the ground (HeadsetOptions::ground_lights, ground_show): the debug panel's choice.
     virtual bool ground_lights(bool given) const { return given; }
@@ -406,6 +407,7 @@ struct DriveScene : HeadsetScene {
     bool lights_low() const override { return chosen.lights_low; }
     std::optional<bool> low_forms() const override { return chosen.low_forms; }
     std::optional<bool> specialized() const override { return chosen.specialized; }
+    std::optional<bool> plain_forms() const override { return chosen.plain_forms; }
     float lights_scale() const override { return chosen.lights_scale; }
     bool car_placement(gt3r::render::Mat4& at) const override { return at = drive->car_placement(), true; }
     bool ground_lights(bool) const override { return chosen.ground_lights; }
@@ -940,7 +942,7 @@ struct DriveScene : HeadsetScene {
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.pad_steering = drive->pad_steering();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
-        live.low_forms = chosen.low_forms, live.specialized = chosen.specialized;
+        live.low_forms = chosen.low_forms, live.specialized = chosen.specialized, live.plain_forms = chosen.plain_forms;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
         live.lights_scale = chosen.lights_scale;
@@ -999,7 +1001,7 @@ struct DriveScene : HeadsetScene {
         chosen.taa_sharpen = live.taa_sharpen, chosen.taa_sharpen_by_size = live.taa_sharpen_by_size;
         chosen.compositor_sharpen = live.compositor_sharpen;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
-        chosen.low_forms = live.low_forms, chosen.specialized = live.specialized;
+        chosen.low_forms = live.low_forms, chosen.specialized = live.specialized, chosen.plain_forms = live.plain_forms;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
@@ -1206,6 +1208,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             // The lights (ForwardRenderer::light_stats), summed over the frames drawn but `most` and `full`.
             double listed = 0, in_grid = 0, near_mean = 0, grid_ms = 0, list_ms = 0;
             double unlit_draws = 0, lit_draws = 0; // (set_lights_cull_draws: the last frame's, added up)
+            double plain_draws = 0, opaque_draws = 0; // (set_plain_forms: the last frame's, added up)
             int most = 0, full = 0;
             int frames = 0, late = 0, drawn = 0;
         } win;
@@ -1494,6 +1497,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     const render::ForwardRenderer::LightStats& ls = fr.light_stats();
                     win.listed += ls.listed, win.in_grid += ls.in_grid, win.near_mean += ls.near_mean, win.grid_ms += ls.build_ms;
                     win.unlit_draws += fr.unlit_draws(), win.lit_draws += fr.lit_draws();
+                    win.plain_draws += fr.plain_draws(), win.opaque_draws += fr.opaque_draws();
                     win.most = std::max(win.most, ls.most), win.full = std::max(win.full, ls.full);
                     win.list_ms += scene.lights_ms();
                 }
@@ -1505,6 +1509,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 fr.set_lights_cull_draws(opt.lights_cull_draws);
                 fr.set_cars_first(opt.cars_first);
                 fr.set_low_forms(scene.low_forms().value_or(opt.low_forms));
+                fr.set_plain_forms(scene.plain_forms().value_or(opt.plain_forms));
                 fr.set_lights_bound(opt.lights_bound);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
@@ -1793,6 +1798,8 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 if (opt.lights_cull_draws)
                     SDL_Log("headset: draws without the lights' code %.0f, with them %.0f (the eyes' opaque and cut-out)", win.unlit_draws / d,
                             win.lit_draws / d);
+                if (win.opaque_draws > 0)
+                    SDL_Log("headset: opaque draws in the plain form %.0f of %.0f (the eyes')", win.plain_draws / d, win.opaque_draws / d);
                 {
                     // Where the seat is (for finding a place again: --place x,y,z,degrees puts the car there, so heading).
                     const gr::Mat4 at = scene.world_from_seated();

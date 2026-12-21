@@ -58,6 +58,9 @@ struct HeadsetOptions {
     // Its eyes' shaders made for the drive's switches, what it can never have left out (render::ShaderSwitches;
     // the debug panel's Light › Specialized): `--specialize on|off`; off, every part read from the uniforms.
     bool specialized = true;
+    // Opaque meshes that mirror nothing, where a pass has no lights, in the plain form (render::ForwardRenderer::
+    // set_plain_forms; the debug panel's Display › Plain): `--plain-forms on|off`.
+    bool plain_forms = true;
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     int lights_low_fine[2] = {1, 1}; // held steady at a grid this many times finer each way (1 x 1: their own)
     bool lights_low_car = true;      // the car's own lights' share held as it moves with the car (else in the world)
