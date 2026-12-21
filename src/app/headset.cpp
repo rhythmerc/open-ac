@@ -230,6 +230,7 @@ struct HeadsetScene {
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
+    bool gpu_anisotropy = true; // the GPU filters anisotropically (run() says)
     // How closed the fog it comes into view through still is as the loading screen leaves, 1..0: the hints wait for it.
     float opening = 0;
     // The eyes' samples from the next frame on (0: as the run began).
@@ -249,6 +250,8 @@ struct HeadsetScene {
     virtual std::optional<bool> grass() const { return std::nullopt; }
     // The moon's shadows by night (render::ShadowOptions::moon; none: HeadsetOptions').
     virtual std::optional<bool> moon_shadows() const { return std::nullopt; }
+    // The world's pictures' anisotropic filtering, 1 (off) to 16 (gr::GpuContext::set_anisotropy; none: HeadsetOptions').
+    virtual std::optional<int> anisotropy() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
@@ -638,6 +641,7 @@ struct DriveScene : HeadsetScene {
     std::optional<bool> grass() const override { return chosen.grass; }
     bool draw_nearest() const override { return chosen.draw_nearest && !streamed(); }
     std::optional<bool> moon_shadows() const override { return chosen.moon_shadows; }
+    std::optional<int> anisotropy() const override { return chosen.anisotropy; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
     }
@@ -926,6 +930,7 @@ struct DriveScene : HeadsetScene {
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.grass = chosen.grass, live.draw_nearest = chosen.draw_nearest, live.draw_choice = !streamed();
         live.moon_shadows = chosen.moon_shadows;
+        live.anisotropy = chosen.anisotropy, live.can_anisotropy = gpu_anisotropy;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale;
@@ -1005,7 +1010,7 @@ struct DriveScene : HeadsetScene {
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
         chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky, chosen.record_races = live.record_races;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass, chosen.draw_nearest = live.draw_nearest;
-        chosen.moon_shadows = live.moon_shadows;
+        chosen.moon_shadows = live.moon_shadows, chosen.anisotropy = live.anisotropy;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
@@ -1144,6 +1149,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         // Temporal antialiasing (made when first turned on): both eyes in one pass, the motion as space warp has it by
         // default.
         scene.taa_available = views == 2 && !foveated && !scene_only && motion_y > 0;
+        scene.gpu_anisotropy = gpu->anisotropy_supported();
         if (scene.temporal() && !scene.taa_available) std::printf("no temporal antialiasing (foveation or a pass per eye)\n");
         std::unique_ptr<render::TemporalAA> taa;
         // Dynamic resolution: a part of the eyes' targets drawn (not with foveation, whose maps are the whole image's).
@@ -1315,6 +1321,10 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             }
             fr.set_grass(scene.grass().value_or(opt.grass));
             fr.set_moon_shadows(scene.moon_shadows().value_or(opt.moon_shadows));
+            if (const int a = scene.anisotropy().value_or(opt.anisotropy); a != gpu->anisotropy() && gpu->anisotropy_supported()) {
+                gpu->set_anisotropy(a); // (waits for the GPU and makes the samplers again)
+                std::printf("anisotropic filtering %dx\n", gpu->anisotropy());
+            }
             fr.set_specialized(scene.specialized().value_or(opt.specialized)); // (its shaders made again at upload_lights)
             if (!session->begin_frame()) {
                 SDL_Delay(5);

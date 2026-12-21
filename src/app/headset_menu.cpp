@@ -483,6 +483,11 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::Checkbox("Shaders by drive", &live.specialized);
     ImGui::SetItemTooltip("The eyes' shaders made without what this drive can never have (rain, haze, shadows, reflection; display or "
                           "linear light), made again when that changes; off: every part read at each draw, as compiled");
+    ImGui::BeginDisabled(!live.can_anisotropy);
+    choices("Aniso", {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}, live.anisotropy);
+    ImGui::SetItemTooltip("Anisotropic filtering of the world's textures: sharper at a slant (the road ahead), more GPU time; "
+                          "Off: trilinear only. Changing it takes a moment (--anisotropy, 4x by default; not kept)");
+    ImGui::EndDisabled();
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
     ImGui::Checkbox("Record races", &live.record_races);
