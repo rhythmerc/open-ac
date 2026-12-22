@@ -130,6 +130,24 @@ TEST(headset_args_keep_tutorial_and_transmission) {
     CHECK(count(with_drive(lines, d, false), "--transmission") == 0);
 }
 
+// A drive's look saved a switch a line (any not a preset's), drive after drive: each option kept once, its last choice read
+// back (--exposure and --hard-sun were added again with each save; --drawn-shelter off could not be turned on again).
+TEST(headset_args_keep_each_look_option_once) {
+    DriveOptions d;
+    d.look = *openac::light::Look::preset("enhanced");
+    d.look.exposure = d.look.hard_sun = true;
+    d.rain.drawn_shelter = false;
+    const std::vector<std::string> once = with_drive({"--xr"}, d, false);
+    CHECK(std::count(once.begin(), once.end(), "--exposure") == 1);
+    CHECK(with_drive(once, d, false) == once);
+    d.look.hard_sun = false;
+    d.rain.drawn_shelter = true;
+    DriveOptions back;
+    back.rain.drawn_shelter = true;
+    read_look(with_drive(once, d, false), back);
+    CHECK(back.look.exposure && !back.look.hard_sun && back.rain.drawn_shelter);
+}
+
 // The assists in args.txt: the launcher's (with_player_settings) and the last drive's (with_drive) the same lines, read
 // back as the player's settings; once each, none for the defaults.
 TEST(headset_args_keep_the_assists) {
