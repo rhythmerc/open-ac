@@ -533,6 +533,7 @@ struct DriveScene : HeadsetScene {
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
             ahead = l.transform_point({0, 0, -1}) - l.transform_point({0, 0, 0}); // (a view's ahead its -z)
         }
+        drive->set_view_ahead(gr::normalize(ahead));
         if (session.eyes_valid()) drive->set_view_height(session.eye(0).height);
         drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0), streamed()) : 1.0f);
         if (!opt.sound) return;

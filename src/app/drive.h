@@ -255,6 +255,7 @@ public:
     void settle_at(const gt3r::render::Vec3& eyes, float lod_scale);
     // How many pixels high the view is (its vertical FOV over them: a pixel's angle, for a streamed track's levels).
     void set_view_height(int pixels) { view_height_ = pixels; }
+    void set_view_ahead(const gt3r::render::Vec3& ahead) { view_ahead_ = ahead; } // the way the head looks, for the exposure's meter
     // Where the track's drawn meshes changed since the last take (a box in the world): the renderer's track shadows there
     // are drawn again (render::ForwardRenderer::world_changed).
     bool take_world_change(gt3r::render::Vec3& lo, gt3r::render::Vec3& hi);
@@ -584,6 +585,7 @@ private:
     light::Exposure exposure_;
     std::vector<gt3r::render::Vec3> meter_texels_;
     int meter_frames_ = 0;
+    gt3r::render::Vec3 view_ahead_{0, 0, 0}; // (set_view_ahead; zero: not said)
     bool exposure_said_ = false;
     bool moonlit_ = false; // light_'s sun is the moon (light::day_light: from 2 degrees down)
     double csp_clock_ = 0;

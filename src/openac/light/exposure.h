@@ -2,7 +2,7 @@
 // The eyes' exposure (docs/LIGHTING.md "Exposure"; Look::exposure, in linear light): how many stops brighter or darker the
 // eyes' picture is drawn, following how bright the world ahead of the car is. Metered from the reflection map, which has
 // the world about the car without the car itself (a dark cabin does not count), in a window about the way the car points
-// (not the head: looking about changes nothing).
+// (looking about changes nothing), or by choice the way the head looks.
 
 #include <vector>
 
@@ -16,6 +16,12 @@ struct ExposureTuning {
     float darkest = 1, lightest = 1.75f; // the most stops down and up
     float window = 25;               // the window's reach about the way ahead, degrees (its weight a third there)
     float seconds = 1.2f;            // about how long it takes to follow (two thirds of the way); half that to a brighter place
+    bool by_head = false;            // the window about the way the head looks, not the way the car points
+    // How the brightest is bent short of white (render/shaders/expose.glsl): from 0.6 up, white at 4; the same with what was
+    // white held white; or ACES's film-like curve over the whole picture (a trial).
+    enum class Curve { Soft, White, Aces };
+    static constexpr const char* kCurveNames[] = {"soft", "white", "aces"};
+    Curve curve = Curve::Soft;
     bool operator==(const ExposureTuning&) const = default;
 };
 

@@ -1830,13 +1830,15 @@ void Drive::relight() {
 void Drive::expose() {
     // (By day: the night's own levels are its look, light/day.h; fading out with the day.)
     light_.exposure = exposure_by_day_ > 0 && exposure_.met() ? std::exp2(exposure_.stops() * exposure_by_day_) : 0.0f;
-    light_.exposure_curve = exposure_by_day_;
+    light_.exposure_curve = exposure_by_day_ + 2 * float(light_levels_.exposure.curve);
 }
 
 void Drive::meter_light(render::ForwardRenderer& fr) {
     if (exposure_by_day_ <= 0) return;
-    if (int side = 0; fr.take_meter(meter_texels_, side))
-        exposure_.meter(light::metered(meter_texels_, side, has_car() ? car_heading() : gr::Vec3{0, 0, 1}, light_levels_.exposure.window));
+    if (int side = 0; fr.take_meter(meter_texels_, side)) {
+        const bool by_head = light_levels_.exposure.by_head && gr::length(view_ahead_) > 0.5f;
+        exposure_.meter(light::metered(meter_texels_, side, by_head ? view_ahead_ : has_car() ? car_heading() : gr::Vec3{0, 0, 1}, light_levels_.exposure.window));
+    }
     // (Some ten times a second: the exposure takes a second to follow.)
     if (++meter_frames_ >= 6 && fr.request_meter()) meter_frames_ = 0;
 }

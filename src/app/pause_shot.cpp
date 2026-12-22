@@ -140,6 +140,7 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         HeadsetMenu::Live live = HeadsetMenu::everything_shown();
         if (screen.ends_with("-half")) live.space_warp = false, live.half_rate = true;
         if (screen == "debug-fades") live.splash_open = live.pad_steering_open = false, live.fades_open = true;
+        if (screen == "debug-exposure") live.splash_open = live.pad_steering_open = false; // (they would cover it)
         menu.show(screen.starts_with("debug-display") ? HeadsetMenu::Tab::Display
                   : screen == "debug-wheel"           ? HeadsetMenu::Tab::Wheel
                   : screen == "debug-light"           ? HeadsetMenu::Tab::Light

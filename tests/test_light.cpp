@@ -317,6 +317,8 @@ TEST(light_exposure) {
     e.meter(0);
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), -1, 1e-3);
+    // The car's way and the soft curve, unless chosen.
+    CHECK(!t.by_head && t.curve == light::ExposureTuning::Curve::Soft);
     // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
     light::Look l = light::Look::enhanced();
     CHECK(!l.exposure && !l.hard_sun && light::Look::vanilla().exposure == false);

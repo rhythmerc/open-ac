@@ -184,7 +184,7 @@ struct Lighting {
     float sun_haze = 0;
     gr::Vec3 haze_colour{0, 0, 0}; // that light's colour, display space (zero: light::sun_glow's hue)
     // The eyes' picture times this (0: as it is; light/exposure.h, linear light alone), and how far the brightest of it is
-    // bent short of white (0 .. 1; shaders/expose.glsl). The mirrors' picture and the reflection map are kept as lit.
+    // bent short of white (0 .. 1, and 2 times which curve; shaders/expose.glsl). The mirrors' picture and the reflection map are kept as lit.
     float exposure = 0, exposure_curve = 0;
     // The clouds' shadows over the ground (null: none drawn), kept by the caller while drawn.
     const CloudShadows* cloud_shadows = nullptr;

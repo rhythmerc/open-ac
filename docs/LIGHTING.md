@@ -141,13 +141,20 @@ whose levels are its own look), the debug panel's Exposure tab.
   ahead is dark (a forest, under a roof, an overcast) and a little darker where it is bright. The light is met in the
   reflection map, which has the world about the car without the car itself: a dark cabin does not count, so the road
   outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the car
-  points counts (a weight of a third 25 degrees from it), not the head's way: a look to the side changes nothing. The
+  points counts (a weight of a third 25 degrees from it), not the head's way: a look to the side changes nothing
+  (`--exposure-by head`, the panel's Follows: the way the head looks instead, to compare; still the world without the car,
+  so a look down at the floor meets the road under it). The
   map's 16 x 16 level is read back every sixth frame or so (a copy of 12 KB, a frame or two late), the mean of its logarithm
   taken, and the exposure follows over a second or so, twice as quickly into the light. It makes up half the
   difference from a sunlit circuit's light, from 1 stop down to 1.75 up.
 - With it the brightest is bent short of white (`shaders/expose.glsl`: from 0.6 up, white at 4), so the sky keeps its blue
   and its clouds when the rest is brightened. Applied as each surface is written, in the eyes' pass alone: the mirrors' and the
   reflection map's pictures are kept as lit. The HUD and the panels are not touched.
+- The curve is a choice while it is on trial (`--exposure-curve soft | white | aces`, the panel's Curve). `soft`: the above; it
+  takes the display's white to 0.80 (231 of 255) even where nothing is brightened. `white`: the same with its white where the
+  exposure takes the display's own, so what was white stays white and an even exposure bends nothing (past white is cut off, as
+  without). `aces`: ACES's film-like curve (Stephen Hill's fit) over the whole picture, middle grey kept: dark places darker,
+  colours changed, white at 0.73.
 - **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
 
 `--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen
