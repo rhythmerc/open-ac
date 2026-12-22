@@ -296,6 +296,7 @@ public:
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
     const light::Exposure& exposure() const { return exposure_; }
+    bool exposure_by_eyes() const { return metered_eyes_; } // its light met in the eyes' picture, not the reflection map
     const light::LightLevels& light_levels() const { return light_levels_; }
     void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
     bool has_csp_config() const { return csp_ != nullptr; }
@@ -585,6 +586,7 @@ private:
     light::Exposure exposure_;
     std::vector<gt3r::render::Vec3> meter_texels_;
     int meter_frames_ = 0;
+    bool metered_eyes_ = false; // the last met in the eyes' picture
     gt3r::render::Vec3 view_ahead_{0, 0, 0}; // (set_view_ahead; zero: not said)
     bool exposure_said_ = false;
     bool moonlit_ = false; // light_'s sun is the moon (light::day_light: from 2 degrees down)

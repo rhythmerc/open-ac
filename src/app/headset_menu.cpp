@@ -761,10 +761,15 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     ImGui::Checkbox("Hard sun", &live.look.hard_sun);
     ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
     ImGui::EndDisabled();
-    if (live.look.exposure && live.exposure_met) ImGui::Text("Light ahead %.1f, exposure %+.2f stops", double(live.exposure_light), double(live.exposure_stops));
+    if (live.look.exposure && live.exposure_met) ImGui::Text("%s %.1f, exposure %+.2f stops", live.exposure_by_eyes ? "Eyes see" : "Light ahead", double(live.exposure_light), double(live.exposure_stops));
     else ImGui::TextDisabled("Not following");
     int by = e.by_head ? 1 : 0, curve = int(e.curve);
+    int from = e.by_eyes ? 1 : 0;
+    if (choices("Meters", {{"Map", 0}, {"Eyes", 1}}, from)) e.by_eyes = from == 1, chosen = true;
+    ImGui::SetItemTooltip("Eyes: what is seen, the cabin too, about the way the head looks (needs TAA, else the map)");
+    ImGui::BeginDisabled(e.by_eyes);
     if (choices("Follows", {{"Car", 0}, {"Head", 1}}, by)) e.by_head = by == 1, chosen = true;
+    ImGui::EndDisabled();
     if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
     slider("Strength", "##exposure-strength", e.strength, 0, 1, "%.2f", "How much of the difference it makes up (0: none, the bend alone; 1: every place as bright)");
     slider("Even at", "##exposure-target", e.target, -8, -1, "%.1f", "The light ahead drawn as it is: darker places go brighter, brighter ones darker");
@@ -779,7 +784,7 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     if (ImGui::Button("As made")) e = {}, chosen = true;
     if (chosen)
         std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s\n", double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds),
-                    e.by_head ? "head" : "car", light::ExposureTuning::kCurveNames[int(e.curve)]);
+                    e.by_eyes ? "eyes" : e.by_head ? "head" : "car", light::ExposureTuning::kCurveNames[int(e.curve)]);
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;
     chosen_.light_levels = current_.light_levels = live.light_levels;

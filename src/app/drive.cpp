@@ -1835,12 +1835,19 @@ void Drive::expose() {
 
 void Drive::meter_light(render::ForwardRenderer& fr) {
     if (exposure_by_day_ <= 0) return;
+    const light::ExposureTuning& e = light_levels_.exposure;
+    const bool ahead_known = gr::length(view_ahead_) > 0.5f, by_eyes = e.by_eyes && ahead_known;
     if (int side = 0; fr.take_meter(meter_texels_, side)) {
-        const bool by_head = light_levels_.exposure.by_head && gr::length(view_ahead_) > 0.5f;
-        exposure_.meter(light::metered(meter_texels_, side, by_head ? view_ahead_ : has_car() ? car_heading() : gr::Vec3{0, 0, 1}, light_levels_.exposure.window));
+        const gr::Vec3 way = (e.by_head || by_eyes) && ahead_known ? view_ahead_ : has_car() ? car_heading() : gr::Vec3{0, 0, 1};
+        exposure_.meter(light::metered(meter_texels_, side, way, e.window)), metered_eyes_ = false;
     }
-    // (Some ten times a second: the exposure takes a second to follow.)
-    if (++meter_frames_ >= 6 && fr.request_meter()) meter_frames_ = 0;
+    if (render::ForwardRenderer::EyeMeter from; fr.take_eye_meter(meter_texels_, from)) {
+        for (gr::Vec3& c : meter_texels_) c = light::unexposed(c, from.gain, from.curve);
+        exposure_.meter(light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window)), metered_eyes_ = true;
+    }
+    // (Some ten times a second: the exposure takes a second to follow. The eyes' picture where it can be read (in the headset,
+    // with TAA), else the map the way the head looks.)
+    if (++meter_frames_ >= 6 && (by_eyes && meter_frames_ < 30 ? fr.request_eye_meter() : fr.request_meter())) meter_frames_ = 0;
 }
 
 void Drive::shade_sun() {
@@ -2986,7 +2993,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     }
     if (const bool first = exposure_.met() && !exposure_said_; exposure_.step(seconds, light_levels_.exposure), first) {
         exposure_said_ = true;
-        std::printf("exposure: the light ahead %.2f (a logarithm, base 2), %+.2f stops\n", double(exposure_.light()), double(exposure_.stops()));
+        std::printf("exposure: the light %s %.2f (a logarithm, base 2), %+.2f stops\n", metered_eyes_ ? "the eyes see" : "ahead", double(exposure_.light()), double(exposure_.stops()));
     }
     if (light_.sky.procedural || look_.raining() || look_.cabin_bounce) shade_sun();
     else expose();

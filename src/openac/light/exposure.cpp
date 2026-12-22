@@ -32,6 +32,53 @@ float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahe
     return weights > 0 ? float(sum / weights) : 0;
 }
 
+float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4& world_from_clip, const gr::Vec3& eye, const gr::Vec3& ahead,
+                  float window) {
+    if (side <= 0 || texels.size() < size_t(side * side)) return 0;
+    const gr::Vec3 to = gr::normalize(ahead);
+    const float reach = std::max(window, 1.0f) * 3.14159265f / 180;
+    double sum = 0, weights = 0;
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) {
+            const float cx = (float(x) + 0.5f) / float(side) * 2 - 1, cy = 1 - (float(y) + 0.5f) / float(side) * 2;
+            const auto row = [&](int r) { return world_from_clip.at(r, 0) * cx + world_from_clip.at(r, 1) * cy + world_from_clip.at(r, 2) * 0.5f + world_from_clip.at(r, 3); };
+            const float w = row(3);
+            const gr::Vec3 d = gr::normalize(gr::Vec3{row(0) / w, row(1) / w, row(2) / w} - eye);
+            const float along = std::clamp(gr::dot(d, to), -1.0f, 1.0f), away = std::acos(along) / reach;
+            const double weight = std::exp(-double(away) * away) * std::pow(std::max(along, 0.0f), 3.0f); // (times the texel's solid angle)
+            const gr::Vec3& c = texels[size_t(y * side + x)];
+            sum += weight * std::log2(std::clamp(0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z, 0.0005f, 1.0f)), weights += weight;
+        }
+    return weights > 0 ? float(sum / weights) : 0;
+}
+
+gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
+    if (gain <= 0) return shown;
+    const int which = curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
+    const float far = curve - 2 * float(which); // how far it is bent
+    // expose.glsl's curve of one grey (ACES's matrices leave a grey as it is).
+    const auto bent = [&](float x) {
+        float y = x;
+        if (which == 2) {
+            const float v = 1.465f * x;
+            y = std::clamp((v * (v + 0.0245786f) - 0.000090537f) / (v * (0.983729f * v + 0.4329510f) + 0.238081f), 0.0f, 1.0f);
+        } else if (x > 0.6f) {
+            const float w = which == 1 ? (std::max(gain, 1.0f) - 0.6f) * 2.5f : 8.5f, t = (x - 0.6f) * 2.5f;
+            y = 0.6f + 0.4f * std::min(t * (1 + t / (w * w)) / (1 + t), 1.0f);
+        }
+        return x + (y - x) * far;
+    };
+    // By the brightest channel, as the curve goes by it for the most part; ACES by the light.
+    const float at = which == 2 ? 0.2126f * shown.x + 0.7152f * shown.y + 0.0722f * shown.z : std::max({shown.x, shown.y, shown.z});
+    if (at <= 0) return {0, 0, 0};
+    float lo = 0, hi = 16;
+    for (int k = 0; k < 24; ++k) {
+        const float mid = (lo + hi) / 2;
+        (bent(mid) < std::min(at, 0.999f) ? lo : hi) = mid;
+    }
+    return shown * (hi / at / gain);
+}
+
 void Exposure::step(double seconds, const ExposureTuning& tuning) {
     if (!met_) return;
     const float to = std::clamp((tuning.target - light_) * tuning.strength, -tuning.darkest, tuning.lightest);

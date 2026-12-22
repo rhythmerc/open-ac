@@ -943,7 +943,7 @@ struct DriveScene : HeadsetScene {
         live.wiper_sound = drive->wiper_sound();
         live.drawn_shelter = drive->drawn_shelter();
         live.light_levels = drive->light_levels();
-        live.exposure_light = drive->exposure().light(), live.exposure_stops = drive->exposure().stops(), live.exposure_met = drive->exposure().met();
+        live.exposure_light = drive->exposure().light(), live.exposure_stops = drive->exposure().stops(), live.exposure_met = drive->exposure().met(), live.exposure_by_eyes = drive->exposure_by_eyes();
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.pad_steering = drive->pad_steering();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
@@ -1714,6 +1714,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     fr.draw(cmd, pass, scene.items(), this_pass, lighting, &stats);
                     SDL_EndGPURenderPass(pass);
                 }
+                if (temporal || shooting) fr.meter_eye(cmd, drawn_into, part.w, part.h, both, lighting); // (the runtime's own cannot be read)
                 next_part(6);
                 // Temporal antialiasing: with space warp's motion, else its own.
                 if (temporal && status == 0) {

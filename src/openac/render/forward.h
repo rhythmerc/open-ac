@@ -622,6 +622,20 @@ public:
     static constexpr int kMeterSide = 16;
     bool request_meter();
     bool take_meter(std::vector<gr::Vec3>& texels, int& side);
+    // The same met in what an eye sees, the car it sits in and all. request_eye_meter asks for the next frame's picture, then
+    // (called again) for its reading back: true once that is on its way. meter_eye, between the eyes' pass and anything
+    // after it, takes the picture down where it was asked for: `picture`'s layer 0, its part w x h, readable by a shader.
+    // take_eye_meter gives it, kEyeMeterSide texels a side, rows from the top, as linear light as it was shown.
+    static constexpr int kEyeMeterSide = 32;
+    struct EyeMeter {
+        gr::Mat4 world_from_clip;
+        gr::Vec3 eye;
+        float gain = 0, curve = 0; // the exposure it was drawn with
+        float power = 1;           // (what its light was raised to as it was written)
+    };
+    bool request_eye_meter();
+    void meter_eye(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* picture, int w, int h, const Views& views, const Lighting& light);
+    bool take_eye_meter(std::vector<gr::Vec3>& texels, EyeMeter& from);
     // Whether the ground maps' rows run against the world's z (the eyes read them flipped): -1 so, 1 not.
     void set_ground_rows(float sign) { ground_rows_ = sign; }
     void set_ground_show(bool on) { ground_show_ = on; } // the pixels that take them tinted green (a check)
@@ -1051,6 +1065,11 @@ private:
     SDL_GPUTransferBuffer* meter_download_ = nullptr; // request_meter's
     SDL_GPUFence* meter_fence_ = nullptr;
     int meter_side_ = 0;
+    bool make_meter_download();
+    SDL_GPUTexture* eye_meter_ = nullptr; // the picture taken down, its levels to kEyeMeterSide
+    static constexpr int kEyeMeterLevels = 4;
+    bool eye_meter_wanted_ = false, eye_meter_taken_ = false, meter_of_eye_ = false; // (meter_of_eye_: meter_fence_ is the eye's)
+    EyeMeter eye_meter_from_;
     float cover_x_ = 0, cover_z_ = 0, cover_cell_ = 0, cover_low_ = 0, cover_range_ = 0;
     SDL_GPUGraphicsPipeline* cover_motion_[4] = {};
     SDL_GPUTextureFormat cover_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};

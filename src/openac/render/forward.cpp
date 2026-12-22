@@ -1947,6 +1947,7 @@ ForwardRenderer::~ForwardRenderer() {
     if (cover_download_) SDL_ReleaseGPUTransferBuffer(d, cover_download_);
     if (meter_fence_) SDL_WaitForGPUFences(d, true, &meter_fence_, 1), SDL_ReleaseGPUFence(d, meter_fence_);
     if (meter_download_) SDL_ReleaseGPUTransferBuffer(d, meter_download_);
+    if (eye_meter_) SDL_ReleaseGPUTexture(d, eye_meter_);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
         if (b) SDL_ReleaseGPUBuffer(d, b);
@@ -3850,6 +3851,77 @@ bool ForwardRenderer::take_cover(std::vector<float>& heights, float& x0, float& 
     return true;
 }
 
+bool ForwardRenderer::make_meter_download() {
+    if (meter_download_) return true;
+    SDL_GPUTransferBufferCreateInfo ti{};
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, ti.size = Uint32(std::max(kMeterSide * kMeterSide * 6, kEyeMeterSide * kEyeMeterSide) * 8);
+    meter_download_ = SDL_CreateGPUTransferBuffer(ctx_.device(), &ti);
+    return meter_download_ != nullptr;
+}
+
+bool ForwardRenderer::request_eye_meter() {
+    SDL_GPUDevice* device = ctx_.device();
+    if (meter_fence_ || (SDL_GetGPUShaderFormats(device) & SDL_GPU_SHADERFORMAT_PRIVATE)) return false; // (as request_cover)
+    if (!eye_meter_taken_) {
+        eye_meter_wanted_ = true;
+        return false;
+    }
+    eye_meter_taken_ = false;
+    if (!make_meter_download()) return false;
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+    if (!cmd) return false;
+    if (SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd)) {
+        SDL_GPUTextureRegion src{};
+        src.texture = eye_meter_, src.mip_level = Uint32(kEyeMeterLevels - 1), src.w = src.h = Uint32(kEyeMeterSide), src.d = 1;
+        SDL_GPUTextureTransferInfo dst{};
+        dst.transfer_buffer = meter_download_;
+        SDL_DownloadFromGPUTexture(copy, &src, &dst);
+        SDL_EndGPUCopyPass(copy);
+    }
+    meter_fence_ = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    gr::note_gpu_submits(device, 1);
+    meter_of_eye_ = true;
+    return meter_fence_ != nullptr;
+}
+
+void ForwardRenderer::meter_eye(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* picture, int w, int h, const Views& views, const Lighting& light) {
+    if (!eye_meter_wanted_ || !cmd || !picture || w <= 0 || h <= 0) return;
+    eye_meter_wanted_ = false;
+    constexpr Uint32 kSide = Uint32(kEyeMeterSide << (kEyeMeterLevels - 1));
+    if (!eye_meter_) {
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D, ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ci.width = ci.height = kSide, ci.layer_count_or_depth = 1, ci.num_levels = Uint32(kEyeMeterLevels);
+        eye_meter_ = SDL_CreateGPUTexture(ctx_.device(), &ci);
+        if (!eye_meter_) return;
+    }
+    // (A texel of it from four pixels, then the mean of 8 x 8: some thousand pixels a texel read back, enough for a mean.)
+    SDL_GPUBlitInfo b{};
+    b.source.texture = picture, b.source.w = Uint32(w), b.source.h = Uint32(h);
+    b.destination.texture = eye_meter_, b.destination.w = b.destination.h = kSide;
+    b.load_op = SDL_GPU_LOADOP_DONT_CARE, b.filter = SDL_GPU_FILTER_LINEAR;
+    SDL_BlitGPUTexture(cmd, &b);
+    SDL_GenerateMipmapsForGPUTexture(cmd, eye_meter_);
+    const bool shown = exposed(light, Eyes);
+    eye_meter_from_ = {gr::inverse(views.view_proj[0]), views.eye[0], shown ? light.exposure : 0.0f, shown ? light.exposure_curve : 0.0f, output_power(light, Eyes)};
+    eye_meter_taken_ = true;
+}
+
+bool ForwardRenderer::take_eye_meter(std::vector<gr::Vec3>& texels, EyeMeter& from) {
+    SDL_GPUDevice* device = ctx_.device();
+    if (!meter_of_eye_ || !meter_fence_ || !SDL_QueryGPUFence(device, meter_fence_)) return false;
+    SDL_ReleaseGPUFence(device, meter_fence_), meter_fence_ = nullptr, meter_of_eye_ = false;
+    const auto* p = static_cast<const Uint16*>(SDL_MapGPUTransferBuffer(device, meter_download_, false));
+    if (!p) return false;
+    from = eye_meter_from_;
+    texels.resize(size_t(kEyeMeterSide * kEyeMeterSide));
+    const auto at = [&](size_t k) { return std::pow(std::max(from_half(p[k]), 0.0f), 1.0f / from.power); };
+    for (size_t k = 0; k < texels.size(); ++k) texels[k] = {at(k * 4), at(k * 4 + 1), at(k * 4 + 2)};
+    SDL_UnmapGPUTransferBuffer(device, meter_download_);
+    return true;
+}
+
 bool ForwardRenderer::request_meter() {
     if (meter_fence_ || !reflection_ready() || !reflection_texture_) return false;
     SDL_GPUDevice* device = ctx_.device();
@@ -3858,12 +3930,7 @@ bool ForwardRenderer::request_meter() {
     while ((reflection_options_.size >> level) > kMeterSide) ++level;
     const int side = reflection_options_.size >> level;
     const Uint32 face = Uint32(side * side) * SDL_GPUTextureFormatTexelBlockSize(reflection_format_);
-    if (!meter_download_) {
-        SDL_GPUTransferBufferCreateInfo ti{};
-        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, ti.size = Uint32(kMeterSide * kMeterSide * 6 * 8);
-        meter_download_ = SDL_CreateGPUTransferBuffer(device, &ti);
-        if (!meter_download_) return false;
-    }
+    if (!make_meter_download()) return false;
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
     if (!cmd) return false;
     if (SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd)) {
@@ -3885,7 +3952,7 @@ bool ForwardRenderer::request_meter() {
 
 bool ForwardRenderer::take_meter(std::vector<gr::Vec3>& texels, int& side) {
     SDL_GPUDevice* device = ctx_.device();
-    if (!meter_fence_ || !SDL_QueryGPUFence(device, meter_fence_)) return false;
+    if (meter_of_eye_ || !meter_fence_ || !SDL_QueryGPUFence(device, meter_fence_)) return false;
     SDL_ReleaseGPUFence(device, meter_fence_), meter_fence_ = nullptr;
     const void* p = SDL_MapGPUTransferBuffer(device, meter_download_, false);
     if (!p) return false;

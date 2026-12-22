@@ -821,6 +821,7 @@ int run_scene(const SceneOptions& options) {
             if (pass) {
                 fr.draw(cmd, pass, drive->items(), temporal ? taa->jittered(views, w, h, taa_options) : views, drive->lighting(), &stats);
                 SDL_EndGPURenderPass(pass);
+                fr.meter_eye(cmd, temporal ? temporal : resolve, w, h, views, drive->lighting());
             }
             if (temporal) {
                 if (drive->resets() != resets_seen || camera != last_camera) taa->restart();
@@ -883,6 +884,9 @@ int run_scene(const SceneOptions& options) {
                             swept ? sweep[size_t(frame / kSweepFrames)].name.c_str() : "shot", m(stats.triangles), stats.draws,
                             m(stats.by_distance[0]), m(stats.by_distance[1]), m(stats.by_distance[2]), m(stats.by_distance[3]),
                             m(stats.by_size[0]), m(stats.by_size[1]), m(stats.by_size[2]), m(stats.by_size[3]));
+                if (const light::Exposure& e = drive->exposure(); e.met())
+                    std::printf("exposure at the picture: the light %s %.2f, %+.2f stops\n", drive->exposure_by_eyes() ? "the eyes see" : "ahead",
+                                double(e.light()), double(e.stops()));
             }
             if (sweep.empty() ? !opt.shot.empty() && frame >= opt.shot_frame : swept) {
                 std::string path = swept ? opt.shot + "/" + sweep[size_t(frame / kSweepFrames)].name + ".png" : opt.shot;

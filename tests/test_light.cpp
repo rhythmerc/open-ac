@@ -318,7 +318,31 @@ TEST(light_exposure) {
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), -1, 1e-3);
     // The car's way and the soft curve, unless chosen.
-    CHECK(!t.by_head && t.curve == light::ExposureTuning::Curve::Soft);
+    CHECK(!t.by_head && !t.by_eyes && t.curve == light::ExposureTuning::Curve::Soft);
+    // The eyes' picture: one light all over is met as it is; what is ahead counts, its rows from the top.
+    const gt3r::render::Vec3 eye{3, 1, -2};
+    const gt3r::render::Mat4 seen = gt3r::render::inverse(gt3r::render::perspective(1.5f, 1.0f, 0.05f, 5000.0f) * gt3r::render::look_at(eye, {3, 1, 8}, {0, 1, 0}));
+    std::vector<Vec3> picture(32 * 32, Vec3{0.25f, 0.25f, 0.25f});
+    near_to(light::metered_eye(picture, 32, seen, eye, {0, 0, 1}, 25), -2, 0.01);
+    for (size_t k = 0; k < picture.size() / 2; ++k) picture[k] = {1, 1, 1}; // the sky
+    CHECK(light::metered_eye(picture, 32, seen, eye, {0, 0.4f, 1}, 15) > light::metered_eye(picture, 32, seen, eye, {0, -0.4f, 1}, 15) + 1);
+    // The exposure undone: soft, white held, ACES; greys as they were, the dark and the bright.
+    const auto grey_as_shown = [](float c, float gain, int which) {
+        const float x = c * gain;
+        if (which == 2) {
+            const float v = 1.465f * x;
+            return (v * (v + 0.0245786f) - 0.000090537f) / (v * (0.983729f * v + 0.4329510f) + 0.238081f);
+        }
+        const float w = which == 1 ? (std::max(gain, 1.0f) - 0.6f) * 2.5f : 8.5f, t = (x - 0.6f) * 2.5f;
+        return x <= 0.6f ? x : 0.6f + 0.4f * t * (1 + t / (w * w)) / (1 + t);
+    };
+    for (int which : {0, 1, 2})
+        for (float gain : {0.6f, 1.0f, 3.3f})
+            for (float c : {0.02f, 0.18f, 0.5f, 0.9f}) {
+                const float s = grey_as_shown(c, gain, which);
+                near_to(light::unexposed({s, s, s}, gain, 1 + 2 * float(which)).y, c, 0.02 * double(c));
+            }
+    near_to(light::unexposed({0.3f, 0.2f, 0.1f}, 0, 0).x, 0.3, 1e-6);
     // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
     light::Look l = light::Look::enhanced();
     CHECK(!l.exposure && !l.hard_sun && light::Look::vanilla().exposure == false);

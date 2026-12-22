@@ -106,7 +106,7 @@ public:
         int wipers = 0;         // the wipers' mode (light::RainOptions::Wipers; Drive::wipers)
         bool wiper_sound = true; // their sound (Drive::wiper_sound)
         bool drawn_shelter = true; // the rain's shelter also from what is drawn (Drive::drawn_shelter)
-        float exposure_light = 0, exposure_stops = 0; bool exposure_met = false; // the light the exposure meets, and where it is (Drive::exposure)
+        float exposure_light = 0, exposure_stops = 0; bool exposure_met = false, exposure_by_eyes = false; // the light the exposure meets, and where it is (Drive::exposure)
         light::LightLevels light_levels; // the ambient light's, the moon's and the night sky's strength (Drive::light_levels; kept by a restart, never saved)
         // The splashes' look by hand, for tuning by eye (Drive::splash_tuning, splash_reach; kept by a restart, never saved).
         render::SplashTuning splash;

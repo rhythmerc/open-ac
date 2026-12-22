@@ -143,7 +143,10 @@ whose levels are its own look), the debug panel's Exposure tab.
   outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the car
   points counts (a weight of a third 25 degrees from it), not the head's way: a look to the side changes nothing
   (`--exposure-by head`, the panel's Follows: the way the head looks instead, to compare; still the world without the car,
-  so a look down at the floor meets the road under it). The
+  so a look down at the floor meets the road under it). `--exposure-by eyes` (the panel's Meters: Eyes) meets it in what the
+  left eye sees instead, the cabin too, in the window about the way the head looks: the eyes' picture taken down to 32 x 32
+  and its own exposure and curve undone (`light::unexposed`), so that it does not follow itself. In the headset that needs
+  TAA (the runtime's own picture cannot be read); without, the map is met the way the head looks. The
   map's 16 x 16 level is read back every sixth frame or so (a copy of 12 KB, a frame or two late), the mean of its logarithm
   taken, and the exposure follows over a second or so, twice as quickly into the light. It makes up half the
   difference from a sunlit circuit's light, from 1 stop down to 1.75 up.

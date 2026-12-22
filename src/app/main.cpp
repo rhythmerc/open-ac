@@ -181,7 +181,8 @@
 //            [--exposure on | off] [--hard-sun on | off] the eyes' exposure follows the light ahead; a harder sun, a deeper
 //                                                       shade (docs/LIGHTING.md "Exposure"); [--exposure-tuning <strength>,
 //                                                       <even at>,<darkest>,<lightest>,<window>,<seconds>]
-//            [--exposure-by car | head]                  met the way the car points (the default) or the head looks
+//            [--exposure-by car | head | eyes]           met about the car, the way it points (the default) or the head looks;
+//                                                        or in what the eyes see, the cabin too
 //            [--exposure-curve soft | white | aces]      how the brightest is bent short of white
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
@@ -849,7 +850,10 @@ int main(int argc, char** argv) {
             openac::light::ExposureTuning& e = scene.light_levels.exposure;
             std::sscanf(argv[++i], "%f,%f,%f,%f,%f,%f", &e.strength, &e.target, &e.darkest, &e.lightest, &e.window, &e.seconds);
         }
-        else if (a == "--exposure-by" && i + 1 < argc) scene.light_levels.exposure.by_head = std::string(argv[++i]) == "head";
+        else if (a == "--exposure-by" && i + 1 < argc) {
+            const std::string by = argv[++i];
+            scene.light_levels.exposure.by_head = by == "head", scene.light_levels.exposure.by_eyes = by == "eyes";
+        }
         else if (a == "--exposure-curve" && i + 1 < argc) {
             const std::string name = argv[++i];
             using Tuning = openac::light::ExposureTuning;
