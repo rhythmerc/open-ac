@@ -1764,9 +1764,9 @@ const Spv kEyeWhole[2] = {OPENAC_SPV(forward_frag_low_whole), OPENAC_SPV(forward
 } // namespace
 
 void log_switches(const ShaderSwitches& s) {
-    std::printf("the eyes' shaders made for the switches: %s light, shadows %s, reflection %s, wet %s, haze %s\n",
+    std::printf("the eyes' shaders made for the switches: %s light, shadows %s, reflection %s, wet %s, haze %s, exposure curves %d\n",
                 s.linear == 2 ? "either" : s.linear ? "linear" : "display space", s.shadows ? "on" : "out", s.reflection ? "on" : "out",
-                s.wet ? "on" : "out", s.haze ? "on" : "out");
+                s.wet ? "on" : "out", s.haze ? "on" : "out", s.curves);
 }
 
 ShaderSwitches ForwardRenderer::switches_for(const Lighting& light) const {
@@ -1777,13 +1777,15 @@ ShaderSwitches ForwardRenderer::switches_for(const Lighting& light) const {
     s.reflection = reflection_options_.size > 0;
     s.wet = light.may_wet || light.wetness > 0 || light.water > 0 || light.puddles || light.car_wetness > 0;
     s.haze = light.may_haze || light.sun_haze > 0;
+    // (A light exposed without saying so: every curve.)
+    s.curves = !light.linear ? 0 : light.exposure > 0 && !light.may_curves ? 31 : light.may_curves;
     return s;
 }
 
 bool ForwardRenderer::make_eye_shaders(const ShaderSwitches& s, EyeShaders& out) {
-    // (forward.frag's constant_id: kLinear 0, kShadows 1, kReflection 2, kWet 3, kHaze 4; 2 as compiled.)
+    // (forward.frag's constant_id: kLinear 0, kShadows 1, kReflection 2, kWet 3, kHaze 4; 2 as compiled. expose.glsl's kCurves 5.)
     const std::vector<std::pair<uint32_t, int32_t>> values = {
-        {0, s.linear}, {1, s.shadows ? 2 : 0}, {2, s.reflection ? 2 : 0}, {3, s.wet ? 2 : 0}, {4, s.haze ? 2 : 0}};
+        {0, s.linear}, {1, s.shadows ? 2 : 0}, {2, s.reflection ? 2 : 0}, {3, s.wet ? 2 : 0}, {4, s.haze ? 2 : 0}, {5, s.curves}};
     const auto make = [&](const Spv& spv, Uint32 uniform_buffers) -> SDL_GPUShader* {
         if (!spv.code) return nullptr;
         const std::vector<uint32_t> code = specialize_spirv(spv.code, spv.size, values);

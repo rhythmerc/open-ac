@@ -234,6 +234,7 @@ struct Lighting {
     // surfaces or the cars: wetness, water, puddles, car_wetness) and the haze towards the sun (sun_haze). False: never
     // this drive, their code left out (a frame that has them all the same is drawn with it, made again).
     bool may_wet = true, may_haze = true;
+    int may_curves = 0; // the exposure's curves (light::ExposureTuning::Curve) it can have, 1 << each; 16: a gain without one
 };
 
 // The eyes' shader's switches (forward.frag's specialization constants), from the drive's settings
@@ -245,6 +246,7 @@ struct ShaderSwitches {
     bool reflection = true; // false: no reflection map (ReflectionOptions size 0)
     bool wet = true;        // false: never wet (Lighting::may_wet)
     bool haze = true;       // false: no haze towards the sun (Lighting::may_haze)
+    int curves = 31;        // the exposure's curves in it (Lighting::may_curves; 0: none, and no exposure)
     bool operator==(const ShaderSwitches&) const = default;
 };
 

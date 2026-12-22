@@ -10,10 +10,14 @@
 //   (light::ExposureTuning::punch): the shown colours to a power, their saturation with it; 1 is AgX's known "Punchy" look.
 // The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
 // going pale).
+//
+// kCurves: which of them this drive can need (render::ShaderSwitches::curves), the others' code left out: 1 << which each, 16
+// the gain alone; 0: none, the light as it is.
+layout(constant_id = 5) const int kCurves = 31;
 mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve) {
-    if (gain <= 0.0) return c;
+    if (kCurves == 0 || gain <= 0.0) return c;
     c *= gain;
-    if (curve > 5.5) {
+    if ((kCurves & 8) != 0 && curve > 5.5) {
         const highp float step_of = floor((curve - 6.0) * 0.5), punch = 0.2 * step_of;
         // (Linear light's Rec. 709 to AgX's own colours; then its logarithm, 10 stops under the middle grey to 6.5 over.)
         const highp vec3 v = exp2(-0.29864 + punch * (0.94146 - 0.124875 * punch)) *
@@ -27,17 +31,18 @@ mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve) {
         film *= mat3(1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187);
         return mix(c, clamp(film, 0.0, 1.0), curve - 6.0 - 2.0 * step_of);
     }
-    if (curve > 3.5) {
+    if ((kCurves & 4) != 0 && curve > 3.5) {
         // (In full precision: its smallest numbers are below half precision's.)
         const highp vec3 v = 1.465 * (max(c, vec3(0.0)) * mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777));
         const highp vec3 film = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
         const highp vec3 shown = film * mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
         return mix(c, clamp(shown, 0.0, 1.0), curve - 4.0);
     }
+    if ((kCurves & 3) == 0) return c;
     const mediump float top = max(c.r, max(c.g, c.b));
     if (top <= 0.6) return c;
     // Reinhard's curve over the rest, its white at w: t (1 + t / w^2) / (1 + t), w = (white - 0.6) / 0.4.
-    const bool held = curve > 1.5;
+    const bool held = (kCurves & 2) != 0 && curve > 1.5;
     const mediump float w = held ? (max(gain, 1.0) - 0.6) * 2.5 : 8.5;
     const mediump vec4 t = max(vec4(c, top) - 0.6, vec4(0.0)) * 2.5;
     const mediump vec4 bent = min(vec4(c, top), vec4(0.6)) + 0.4 * min(t * (1.0 + t / (w * w)) / (1.0 + t), vec4(1.0));

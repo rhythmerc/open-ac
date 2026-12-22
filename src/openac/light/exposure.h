@@ -40,6 +40,8 @@ struct ExposureTuning {
     // The same at the night's share of the light, `at_night` (0: day .. 1): the day's (if `by_day`) going to the night's,
     // each by way of the light as it is where they are not the same.
     float shader_curve_at(float at_night, bool by_day) const;
+    // What the shader needs for it then (expose.glsl kCurves): 1 << the curve, 16 a gain without one (following by night), 0 nothing.
+    int curves_at(float at_night, bool by_day, bool by_night) const;
     bool operator==(const ExposureTuning&) const = default;
 };
 

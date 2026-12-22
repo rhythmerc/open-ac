@@ -65,6 +65,14 @@ float ExposureTuning::shader_curve_at(float at_night, bool by_day) const {
     return at_night < 0.5f ? shader_curve(curve, punch, 1 - 2 * at_night) : shader_curve(dark, punch, 2 * at_night - 1);
 }
 
+int ExposureTuning::curves_at(float at_night, bool by_day, bool by_night) const {
+    int needed = 0;
+    if (by_day && at_night < 1) needed |= 1 << int(curve);
+    if (night.curve >= 0 && at_night > 0) needed |= 1 << night.curve;
+    if (by_night && at_night > 0 && !needed) needed |= 16;
+    return needed;
+}
+
 gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
     if (gain <= 0) return shown;
     const int which = curve > 5.5f ? 3 : curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;

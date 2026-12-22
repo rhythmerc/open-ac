@@ -338,6 +338,12 @@ TEST(light_exposure) {
     near_to(t.shader_curve_at(0, false), 0, 1e-6), near_to(t.shader_curve_at(0.75f, false), 0.75, 1e-6);
     t.night.curve = int(Curve::Aces);
     near_to(t.shader_curve_at(0.5f, true), 5, 1e-5);
+    // The shader has those the time can bring, none it cannot.
+    CHECK(t.curves_at(0, true, false) == 4 && t.curves_at(0, false, false) == 0 && t.curves_at(1, true, true) == 4);
+    t.night.curve = int(Curve::Agx);
+    CHECK(t.curves_at(0, true, true) == 4 && t.curves_at(0.5f, true, true) == 12 && t.curves_at(1, true, true) == 8);
+    t.night.curve = -1;
+    CHECK(t.curves_at(1, true, true) == 16 && t.curves_at(1, true, false) == 0);
     t = {};
     // The eyes and the soft curve, unless chosen; by night none.
     CHECK(!t.by_head && t.by_eyes && t.night.curve == -1 && t.curve == light::ExposureTuning::Curve::Soft);

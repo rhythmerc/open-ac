@@ -1832,6 +1832,8 @@ void Drive::expose() {
     // (The night's curve is there with its exposure or without: its lamps bent short of white, the rest as it is.)
     const bool follows = exposure_by_day_ + exposure_by_night_ > 0;
     light_.exposure_curve = look_.linear && weather_ ? light_levels_.exposure.shader_curve_at(night_, look_.exposure) : 0.0f;
+    if (look_.linear && weather_) curves_ |= light_levels_.exposure.curves_at(night_, look_.exposure, look_.night_exposure);
+    light_.may_curves = look_.linear && weather_ ? curves_ : 0;
     light_.exposure = follows && exposure_.met() ? std::exp2(exposure_.stops()) : light_.exposure_curve > 0 ? 1.0f : 0.0f;
 }
 
@@ -2959,7 +2961,7 @@ void Drive::update_csp(double seconds) {
 }
 
 void Drive::set_look(const light::Look& look) {
-    look_ = look;
+    look_ = look, curves_ = 0;
     relight();
 }
 

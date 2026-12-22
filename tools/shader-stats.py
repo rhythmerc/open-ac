@@ -17,7 +17,8 @@ together), instructions, conversions between half and full, texture reads. --sou
 (another version of it, to compare).
 
 After @, the drive's switches given to the form as the renderer does (render::ShaderSwitches: forward.frag's
-specialization constants): linear 0|1|2, shadows, reflection, wet, haze 0|2 (2, as compiled: read from the uniforms).
+specialization constants): linear 0|1|2, shadows, reflection, wet, haze 0|2 (2, as compiled: read from the uniforms), curves
+0..31 (the exposure's, expose.glsl kCurves; 31 as compiled).
 """
 import argparse, os, pathlib, struct, subprocess, tempfile
 
@@ -31,7 +32,7 @@ COLUMNS = [("Instruction count all", "instr"), ("ALU instruction count 32bit", "
            ("Half precision register footprint per shader instance", "half")]
 
 
-SWITCHES = {"linear": 0, "shadows": 1, "reflection": 2, "wet": 3, "haze": 4}  # forward.frag's constant_id
+SWITCHES = {"linear": 0, "shadows": 1, "reflection": 2, "wet": 3, "haze": 4, "curves": 5}  # forward.frag's constant_id
 
 
 def specialize(path, values):
