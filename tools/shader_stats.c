@@ -2,7 +2,10 @@
 // it): forward.frag's pipeline made as the eyes make it (multiview, two views, RGBA16F and D32 targets, the samples
 // given), its executables' statistics printed (VK_KHR_pipeline_executable_properties): registers, instructions,
 // texture reads, as the Quest 3's Adreno driver counts them.
-//   shader_stats <vert.spv> <frag.spv> [samples]
+//   shader_stats <vert.spv> <frag.spv> [samples] [ir]
+// With `ir`, each executable's internal representations follow its statistics (the driver's assembly, where it gives it:
+// Mesa's Turnip on drm-shim, a fake Adreno, shows the registers each instruction uses; docs/PLAN.md "The eyes'
+// registers, by Mesa's compiler").
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,21 +73,25 @@ int main(int argc, char** argv) {
     VkDevice dev;
     CK(vkCreateDevice(pd, &dci, 0, &dev));
 
-    // The descriptor sets as SDL_GPU lays them out: the vertex shader's uniforms set 1; the fragment shader's 15 samplers
-    // then 2 storage buffers set 2, its uniform buffers (up to 4) set 3.
-    VkDescriptorSetLayoutBinding b1[1], b2[17], b3[4];
+    // The descriptor sets as SDL_GPU lays them out: the vertex shader's sampler set 0, its uniforms set 1; the fragment
+    // shader's 16 samplers, its storage image (the wet lamps') and 2 storage buffers set 2, its uniform buffers (up to 4)
+    // set 3.
+    VkDescriptorSetLayoutBinding b0[1], b1[1], b2[19], b3[4];
+    b0[0] = (VkDescriptorSetLayoutBinding){0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, 0};
     b1[0] = (VkDescriptorSetLayoutBinding){0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, 0};
-    for (int i = 0; i < 17; ++i)
-        b2[i] = (VkDescriptorSetLayoutBinding){(uint32_t)i, i < 15 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+    for (int i = 0; i < 19; ++i)
+        b2[i] = (VkDescriptorSetLayoutBinding){(uint32_t)i, i < 16 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                                            : i == 16 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                                1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
     for (int i = 0; i < 4; ++i)
         b3[i] = (VkDescriptorSetLayoutBinding){(uint32_t)i, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
     VkDescriptorSetLayout sl[4];
     VkDescriptorSetLayoutCreateInfo lci = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    lci.bindingCount = 1, lci.pBindings = b0;
     CK(vkCreateDescriptorSetLayout(dev, &lci, 0, &sl[0]));
     lci.bindingCount = 1, lci.pBindings = b1;
     CK(vkCreateDescriptorSetLayout(dev, &lci, 0, &sl[1]));
-    lci.bindingCount = 17, lci.pBindings = b2;
+    lci.bindingCount = 19, lci.pBindings = b2;
     CK(vkCreateDescriptorSetLayout(dev, &lci, 0, &sl[2]));
     lci.bindingCount = 4, lci.pBindings = b3;
     CK(vkCreateDescriptorSetLayout(dev, &lci, 0, &sl[3]));
@@ -138,12 +145,16 @@ int main(int argc, char** argv) {
     VkGraphicsPipelineCreateInfo gci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, 0, VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR,
                                         2, st, &vi, &ia, 0, &vp, &rs, &ms, &ds, &cbs, &dys, pl, rp, 0};
     VkPipeline pipe;
+    const int ir = argc > 4 && !strcmp(argv[4], "ir");
+    if (ir) gci.flags |= VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR;
     CK(vkCreateGraphicsPipelines(dev, 0, 1, &gci, 0, &pipe));
 
     PFN_vkGetPipelineExecutablePropertiesKHR get_props =
         (PFN_vkGetPipelineExecutablePropertiesKHR)vkGetDeviceProcAddr(dev, "vkGetPipelineExecutablePropertiesKHR");
     PFN_vkGetPipelineExecutableStatisticsKHR get_stats =
         (PFN_vkGetPipelineExecutableStatisticsKHR)vkGetDeviceProcAddr(dev, "vkGetPipelineExecutableStatisticsKHR");
+    PFN_vkGetPipelineExecutableInternalRepresentationsKHR get_ir = (PFN_vkGetPipelineExecutableInternalRepresentationsKHR)
+        vkGetDeviceProcAddr(dev, "vkGetPipelineExecutableInternalRepresentationsKHR");
     VkPipelineInfoKHR pinfo = {VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR, 0, pipe};
     uint32_t nx = 0;
     CK(get_props(dev, &pinfo, &nx, 0));
@@ -171,6 +182,19 @@ int main(int argc, char** argv) {
             printf("\n");
         }
         free(s);
+        if (!ir || !get_ir) continue;
+        uint32_t nr = 0;
+        if (get_ir(dev, &ei, &nr, 0) != VK_SUCCESS) continue;
+        VkPipelineExecutableInternalRepresentationKHR* r = calloc(nr, sizeof *r);
+        for (uint32_t k = 0; k < nr; ++k) r[k].sType = VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INTERNAL_REPRESENTATION_KHR;
+        get_ir(dev, &ei, &nr, r); // (the sizes)
+        for (uint32_t k = 0; k < nr; ++k) r[k].pData = calloc(1, r[k].dataSize + 1);
+        get_ir(dev, &ei, &nr, r);
+        for (uint32_t k = 0; k < nr; ++k) {
+            printf("  -- %s (%s)\n%s\n", r[k].name, r[k].description, r[k].isText ? (const char*)r[k].pData : "(binary)");
+            free(r[k].pData);
+        }
+        free(r);
     }
     return 0;
 }

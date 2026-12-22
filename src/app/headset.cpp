@@ -53,9 +53,9 @@ namespace gr = gt3r::render;
 
 namespace {
 
-// An eye's render::Views::lod_scale: its vertical FOV (AC's draw distances are measured at 80 degrees).
-float eyes_lod_scale(const gt3r::xr::Eye& eye) {
-    return render::lod_scale_for((std::atan(eye.tan_up) - std::atan(eye.tan_down)) * 180.0f / 3.14159265f);
+// An eye's render::Views::lod_scale by its vertical FOV (render::headset_lod_scale).
+float eyes_lod_scale(const gt3r::xr::Eye& eye, bool streamed) {
+    return render::headset_lod_scale((std::atan(eye.tan_up) - std::atan(eye.tan_down)) * 180.0f / 3.14159265f, streamed);
 }
 
 // The GPU's clock for the log, where the system lets an app read it (a Quest's); else empty.
@@ -215,6 +215,7 @@ struct HeadsetScene {
     virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
+    virtual bool streamed() const { return false; } // its track is (render::headset_lod_scale)
     // Space warp's motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges), this many
     // motion texels past their outline (0: not).
     virtual int steady_edges() const { return 0; }
@@ -229,6 +230,7 @@ struct HeadsetScene {
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
+    bool gpu_anisotropy = true; // the GPU filters anisotropically (run() says)
     // How closed the fog it comes into view through still is as the loading screen leaves, 1..0: the hints wait for it.
     float opening = 0;
     // The eyes' samples from the next frame on (0: as the run began).
@@ -237,10 +239,19 @@ struct HeadsetScene {
     // run() says whether it does now.
     virtual bool taa_auto() const { return false; }
     bool taa_auto_off = false;
+    // The compositor's sharpening in TAA's place (HeadsetOptions::compositor_sharpen), only while the eyes are drawn smaller?
+    virtual int compositor_sharpen() const { return 0; }
+    virtual bool sharpen_by_size() const { return true; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
+    // Its track drawn by our own draw distances (render::Views::lod_nearest)?
+    virtual bool draw_nearest() const { return false; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
     virtual std::optional<bool> grass() const { return std::nullopt; }
+    // The moon's shadows by night (render::ShadowOptions::moon; none: HeadsetOptions').
+    virtual std::optional<bool> moon_shadows() const { return std::nullopt; }
+    // The world's pictures' anisotropic filtering, 1 (off) to 16 (gr::GpuContext::set_anisotropy; none: HeadsetOptions').
+    virtual std::optional<int> anisotropy() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
@@ -263,6 +274,8 @@ struct HeadsetScene {
     virtual std::string cars_shown() const { return ""; } // Drive::cars_shown
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual bool lights_low() const { return true; }
+    virtual std::optional<bool> low_forms() const { return std::nullopt; } // (HeadsetOptions::low_forms; none: opt's)
+    virtual std::optional<bool> specialized() const { return std::nullopt; } // (HeadsetOptions::specialized; none: opt's)
     virtual float lights_scale() const { return 1; }
     // The lights on the ground (HeadsetOptions::ground_lights, ground_show): the debug panel's choice.
     virtual bool ground_lights(bool given) const { return given; }
@@ -394,6 +407,8 @@ struct DriveScene : HeadsetScene {
     void draw_own(render::ForwardRenderer& fr) override { drive->draw_cover(fr); }
     int lights_per_tile() const override { return chosen.lights_per_tile; }
     bool lights_low() const override { return chosen.lights_low; }
+    std::optional<bool> low_forms() const override { return chosen.low_forms; }
+    std::optional<bool> specialized() const override { return chosen.specialized; }
     float lights_scale() const override { return chosen.lights_scale; }
     bool car_placement(gt3r::render::Mat4& at) const override { return at = drive->car_placement(), true; }
     bool ground_lights(bool) const override { return chosen.ground_lights; }
@@ -519,7 +534,7 @@ struct DriveScene : HeadsetScene {
             ahead = l.transform_point({0, 0, -1}) - l.transform_point({0, 0, 0}); // (a view's ahead its -z)
         }
         if (session.eyes_valid()) drive->set_view_height(session.eye(0).height);
-        drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0)) : 1.0f);
+        drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0), streamed()) : 1.0f);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
@@ -607,6 +622,7 @@ struct DriveScene : HeadsetScene {
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f * (1 - opt.head_yaw / 180)); }
     float near_plane() const override { return 0.02f; }
+    bool streamed() const override { return drive->stream() != nullptr; }
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
     float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
@@ -616,11 +632,16 @@ struct DriveScene : HeadsetScene {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors,
                                       chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip,
-                                      chosen.taa_sharpen, chosen.taa_sharpen_by_size};
+                                      chosen.compositor_sharpen > 0 ? 0.0f : chosen.taa_sharpen, chosen.taa_sharpen_by_size};
     }
+    int compositor_sharpen() const override { return chosen.compositor_sharpen; }
+    bool sharpen_by_size() const override { return chosen.taa_sharpen_by_size; }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
     std::optional<bool> grass() const override { return chosen.grass; }
+    bool draw_nearest() const override { return chosen.draw_nearest && !streamed(); }
+    std::optional<bool> moon_shadows() const override { return chosen.moon_shadows; }
+    std::optional<int> anisotropy() const override { return chosen.anisotropy; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
     }
@@ -905,8 +926,11 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_share_speed = chosen.taa_share_speed, live.taa_box_falloff = chosen.taa_box_falloff, live.taa_clip = chosen.taa_clip;
         live.taa_sharpen = chosen.taa_sharpen, live.taa_sharpen_by_size = chosen.taa_sharpen_by_size;
+        live.compositor_sharpen = chosen.compositor_sharpen, live.can_sharpen = session.can_sharpen();
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
-        live.grass = chosen.grass;
+        live.grass = chosen.grass, live.draw_nearest = chosen.draw_nearest, live.draw_choice = !streamed();
+        live.moon_shadows = chosen.moon_shadows;
+        live.anisotropy = chosen.anisotropy, live.can_anisotropy = gpu_anisotropy;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale;
@@ -922,6 +946,7 @@ struct DriveScene : HeadsetScene {
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.pad_steering = drive->pad_steering();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
+        live.low_forms = chosen.low_forms, live.specialized = chosen.specialized;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
         live.lights_scale = chosen.lights_scale;
@@ -978,12 +1003,15 @@ struct DriveScene : HeadsetScene {
         chosen.taa_sharp = live.taa_sharp;
         chosen.taa_share_speed = live.taa_share_speed, chosen.taa_box_falloff = live.taa_box_falloff, chosen.taa_clip = live.taa_clip;
         chosen.taa_sharpen = live.taa_sharpen, chosen.taa_sharpen_by_size = live.taa_sharpen_by_size;
+        chosen.compositor_sharpen = live.compositor_sharpen;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
+        chosen.low_forms = live.low_forms, chosen.specialized = live.specialized;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
         chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky, chosen.record_races = live.record_races;
-        chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass;
+        chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass, chosen.draw_nearest = live.draw_nearest;
+        chosen.moon_shadows = live.moon_shadows, chosen.anisotropy = live.anisotropy;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
@@ -1041,7 +1069,7 @@ std::optional<Headset> open_headset(const HeadsetOptions& opt, bool drive) {
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp, settings.half_rate = opt.half_rate;
-    settings.sharpening = 0; // (the compositor's own halos: TAA sharpens instead, TemporalOptions::sharpen)
+    settings.sharpening = 0; // (TAA sharpens, TemporalOptions::sharpen; the compositor where asked, each frame below)
     if (drive) settings.wheel = true, settings.wheel_degrees = opt.wheel_degrees, settings.hud_drop = kHudDrop;
     h.session = gt3r::xr::Session::create(h.gpu->device(), h.gpu->renderer2d(), h.gpu->xr_request(), settings);
     if (!h.session) {
@@ -1089,7 +1117,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
-        shadows.skip_dark = !opt.dark_shadows;
+        shadows.skip_dark = !opt.dark_shadows, shadows.moon = opt.moon_shadows;
         // Foveation: the eye passes with the eye image's density map (multiview; not the run's picture, drawn elsewhere).
         const bool foveated = session->foveated() && views == 2 && opt.shot.empty();
         const bool space_warp_ok = views == 2 && opt.shot.empty(); // (the setting may change: Session::space_warp)
@@ -1110,7 +1138,8 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}),
-                             render::MirrorOptions{opt.mirror_size});
+                             render::MirrorOptions{opt.mirror_size}, &scene.lighting());
+            renderer->set_specialized(opt.specialized);
             renderer->set_lights_low_share(opt.lights_low_share);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_ground_rows(opt.ground_rows);
@@ -1121,6 +1150,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         // Temporal antialiasing (made when first turned on): both eyes in one pass, the motion as space warp has it by
         // default.
         scene.taa_available = views == 2 && !foveated && !scene_only && motion_y > 0;
+        scene.gpu_anisotropy = gpu->anisotropy_supported();
         if (scene.temporal() && !scene.taa_available) std::printf("no temporal antialiasing (foveation or a pass per eye)\n");
         std::unique_ptr<render::TemporalAA> taa;
         // Dynamic resolution: a part of the eyes' targets drawn (not with foveation, whose maps are the whole image's).
@@ -1291,6 +1321,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 std::printf("the reflection map %d texels a side, %d of its faces a frame\n", r->size, fr.reflection().faces);
             }
             fr.set_grass(scene.grass().value_or(opt.grass));
+            fr.set_moon_shadows(scene.moon_shadows().value_or(opt.moon_shadows));
+            if (const int a = scene.anisotropy().value_or(opt.anisotropy); a != gpu->anisotropy() && gpu->anisotropy_supported()) {
+                gpu->set_anisotropy(a); // (waits for the GPU and makes the samplers again)
+                std::printf("anisotropic filtering %dx\n", gpu->anisotropy());
+            }
+            fr.set_specialized(scene.specialized().value_or(opt.specialized)); // (its shaders made again at upload_lights)
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;
@@ -1399,6 +1435,19 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
             session->set_drawn_size(dynamic_on ? part.w : 0, dynamic_on ? part.h : 0); // (TAA enlarges it: what the GPU draws)
+            // The compositor's sharpening in RCAS's place (HeadsetOptions::compositor_sharpen; taken at this frame's end).
+            {
+                const bool smaller = part.w < size.shown_w || part.h < size.shown_h;
+                const int sharpening = smaller || !scene.sharpen_by_size() ? scene.compositor_sharpen() : 0;
+                if (session->settings().sharpening != sharpening) {
+                    gt3r::xr::Settings s = session->settings();
+                    s.sharpening = sharpening;
+                    session->set_settings(s);
+                    SDL_Log("headset: the compositor's sharpening %s%s (the eyes drawn at %dx%d of %dx%d)",
+                            sharpening > 1 ? "on, its best" : sharpening ? "on" : "off", session->can_sharpen() ? "" : ", which it cannot",
+                            part.w, part.h, size.shown_w, size.shown_h);
+                }
+            }
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);
@@ -1429,7 +1478,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
-                both.lod_scale = eyes_lod_scale(session->eye(0));
+                both.lod_scale = eyes_lod_scale(session->eye(0), scene.streamed()), both.lod_nearest = scene.draw_nearest();
                 if (!drawn_into) drawn_into = target;
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);
@@ -1466,6 +1515,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 fr.set_lights_car(opt.lights_car);
                 fr.set_lights_cull_draws(opt.lights_cull_draws);
                 fr.set_cars_first(opt.cars_first);
+                fr.set_low_forms(scene.low_forms().value_or(opt.low_forms));
                 fr.set_lights_bound(opt.lights_bound);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
@@ -1556,11 +1606,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
                         const float eyes_per_texel = float(part.w) / float(std::max(edges ? mw : warp.width, 1));
-                        // From the centre's: each eye's world from it, then the car they sit in over it.
-                        const bool carried_only = from_centre && fr.reproject_motion(cmd, pass, both, last_eyes, centre_start, motion_y);
+                        // From the centre's: the car they sit in, then each eye's world from it where the car is not.
+                        const bool carried_only = from_centre && fr.can_reproject_motion();
                         if (carried_only) fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
                         fr.draw_motion(cmd, pass, scene.items(), both, last_eyes, carry, motion_format, warp.depth_format, motion_y, eyes_per_texel);
                         fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
+                        if (carried_only) fr.reproject_motion(cmd, pass, both, last_eyes, centre_start, motion_y);
                         // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
@@ -1589,11 +1640,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     float centre_start = 0;
                     const bool from_centre = motion_from_centre(taa_w, taa_h, depth_format, last_views, gr::Mat4{}, 1.0f, centre_start);
                     if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, taa_w, taa_h, 2, depth_format)) {
-                        if (from_centre && fr.reproject_motion(cmd, pass, both, last_views, centre_start, 1.0f))
-                            fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
+                        const bool carried_only = from_centre && fr.can_reproject_motion();
+                        if (carried_only) fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
                         fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                        depth_format, 1.0f, float(part.w) / float(taa_w));
                         fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
+                        if (carried_only) fr.reproject_motion(cmd, pass, both, last_views, centre_start, 1.0f); // (where the car is not)
                         fr.end_motion(pass);
                         motion_drawn = true, motion_w = taa_w, motion_h = taa_h;
                     } else {

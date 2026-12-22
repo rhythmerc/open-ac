@@ -72,7 +72,10 @@ ours and is listed under "Our choices", to be compared with the game through the
   - ✔ The MX-5's limited slip (`POWER=0.6`) holds its rear wheels together under power round the circle, as in the
     game; coasting they part by the circle (docs/REFERENCE.md). The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
-  goes to first when the throttle opens, to reverse when asked and slow.
+  goes to first when the throttle opens, to reverse when asked and slow. It also shifts up where the engine has no more
+  to give, whatever `UP` says: the driven wheels at 99% of the limiter (or of the rpm where the torque falls under a tenth
+  of its peak, if sooner) and the car's speed within 3% of that, so not while they spin. Cars name an `UP` at the limiter
+  or within the tires' slip of it (the Supra MkIV 6800 of 6800), which the car's own speed never reaches (open-ac's rule).
 - **Electronics** (electronics.ini): ABS (`[ABS]`) and traction control (`[TRACTION_CONTROL]`), each as the player
   chooses: Off; Factory (the default), the car's own where `PRESENT` is 1; On, one for any car, from the car's own
   numbers where its file lists them (many cars without one do), else open-ac's (ABS: a slip ratio limit of 0.11 at

@@ -139,6 +139,7 @@ private:
     double trace_time_ = 0;
     std::shared_ptr<const Clip> clip(Source& source, int sample);
     void add(Source& source, const fmod::Event& event, const char* name, Kind kind, Emitter emitter, When when);
+    void let_go(Instance& in);
     void start(Instance& in);
     void stop(Instance& in);
     void play(Instance& in, const std::vector<float>& values, float gain, float pan_left, float pan_right, float doppler,

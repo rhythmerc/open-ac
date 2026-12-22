@@ -277,6 +277,77 @@ fragment shader's executable "Mesh Shader". The eyes' forms in full-precision re
 the lights at low resolution 11 (12 before f05dfc3), the cut-out ones 12, without lights 9. The eyes' time follows the
 registers, but not alone (docs/LIGHTING.md, "Their cost in the eyes, part by part").
 
+**The eyes' registers, by Mesa's compiler** (2026-12-20). Away from the headset, Mesa's Vulkan driver for Adreno
+(Turnip) makes the same pipelines on the PC for a fake Adreno 740, the Quest 3's GPU (its drm-shim: no GPU there), and
+gives the same statistics: `tools/shader-stats.py --mesa <build> <forms>` (`--source <folder>`: another version of
+forward.frag, to compare). Its compiler is not Qualcomm's, so its counts are its own (in vec4 registers, half and full
+together; waves at once a core 2 x floor(48 / registers): 16 registers 6 waves, 12 8, 9 10): which way a change moves
+them, not what the headset will count. The build, in the melee-xr box (bison, flex and m4 from Ubuntu's packages
+unpacked in a folder of their own, `apt-get download`; meson and mako from pip): Mesa's source, then `meson setup
+<build> -Dbuildtype=release -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers=freedreno -Dtools=drm-shim
+-Dfreedreno-kmds=msm -Dglx=disabled -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dopengl=false -Dllvm=disabled
+-Dzstd=disabled -Dexpat=disabled -Dvulkan-layers=` and `ninja -C <build>`. `tools/shader_stats.c <vert> <frag> 2 ir`
+prints the compiled code with its registers. By it, every lean form, the cut-out ones and those without lights were
+at 16 registers, 6 waves; taking out any one of the sun's shadows, the reflection or a wet road's puddles brought them
+to 12, 8 waves: what was held across the shadow maps' reads (the material's numbers and a wet road's, worked out
+first) and the full-precision uniforms. The colours' and weights' uniforms in half precision (36% of the lean form's
+arithmetic half, 54% after) and the shadows looked up first, before the material's code: 12, 8 waves, in all of them,
+puddles included; without lights and a reflection, 9 (10 waves). The tile loop's forms (the mirrors', the reflection
+map's, a window's) 24 as before. The picture: the vanilla baseline within 2 levels but for 5 to 7 pixels in three of
+its nine views (a far pole's edge, a lamp's glint, up to 23); the sun's highlight and the alpha test's threshold stay
+in full precision (in half, a glossy board's highlight banded and a fence's cover moved by a sample). The Quest's time
+to be measured.
+
+**The eyes' shaders made for the drive** (2026-12-20). Parts of the eyes' shader a drive can never use are left out of
+the code the GPU runs: forward.frag's specialization constants (render::ShaderSwitches): display space or linear light,
+the shadow maps, the reflection map, wet surfaces (the rain off, or neither the road nor the cars wet by it), the haze
+towards the sun. SDL_GPU passes no specialization values to Vulkan, so the renderer writes them into the module's own
+defaults before making its shaders (render/spirv_specialize.h), and makes the eyes' pipelines again when the switches a
+frame asks for change (a setting changed, or rain where the drive had none: then with its code); the reflection map's
+and the mirrors' passes keep every part, read from the uniforms. `--specialize on|off` and the debug panel's Display ›
+Shaders by drive (off: as compiled, for comparisons); a form so made counted: `tools/shader-stats.py --mesa <build>
+lean=LIGHTS_LOW@linear=1,wet=0`. By Mesa's compiler none of the lean, cut-out, unlit or car forms changes its 12
+registers; their instructions 14% fewer in an Enhanced dry drive, 24% fewer in a Vanilla one (the lean form 2130 ->
+1824 -> 1618, its texture reads 58 -> 46); the tile form's 24 registers go to 16 (4 -> 6 waves). The picture the same
+to the pixel on and off; the Quest's time to be measured.
+
+**The plain form** (2026-12-21). Where a pass draws without lights (by day; by night the draws no light reaches), the
+opaque meshes whose material mirrors nothing (MeshSurface::fresnel_max 0), dry, are drawn in a form without the
+reflection's code (forward.frag PLAIN), the track's and the cars', after the rest of the opaque (the least of the
+queue's orders, so the cars still first). By Mesa's compiler the unlit form's 12 registers go to 9 (8 -> 10 waves),
+its instructions 1530 -> 1145 in an Enhanced dry drive; a cut-out form gains nothing that way (still 12), nor do the lit
+forms (their instructions fewer, their registers the same), so there is none of them. How much of the frame it covers,
+in the simulated headset by day with the headlamps off: Magione's grid 12% (the road; the Miata's cabin mirrors a
+little, so not it), Spa's 10%, the Highlands' 3%, the Nordschleife and SRP's Shibaura none (the Nordschleife's road
+mirrors; at Shibaura the pass has lights by day). The picture the same on and off. `--plain-forms on|off` and the debug
+panel's Display › Plain; the headset's log counts its draws. Taken out again the same day: on the Quest it saved nothing
+(below), as the material variants of 2026-12-11 had not.
+
+**The Quest's times for these, and triangles against pixels** (2026-12-21, ad95b29). Parked with the eyes fixed (render
+scale 0.8, TAA and space warp on, 2x MSAA), VrApi's App= over 10 s, A/B/A in turn; clocks 599 to 640 MHz, PLS 0.
+Qualcomm's own counts (`tools/shader-stats.py`, full registers): half precision took the lean form 12 -> 10, the ground's
+13 -> 11, the cut-out 12 -> 11, the unlit 11 -> 10; the drive's switches (Enhanced dry) the lean and unlit to 9; the plain
+form 8. Times:
+
+| at | switch | on | off | saved |
+|---|---|---|---|---|
+| Magione 14:00, Enhanced | shaders by drive | 19.29 to 19.34 | 19.57 | 0.25 ms |
+| Magione 14:00, Vanilla | shaders by drive | 18.02 to 18.04 | 18.71 | 0.68 ms |
+| Magione 14:00, Enhanced | plain form | 19.32 to 19.34 | 19.31 | nothing |
+| Barcelona 22:30, Enhanced | lean forms | 20.44 to 20.47 | 21.00 | 0.55 ms |
+| Barcelona 22:30, Enhanced | shaders by drive | 20.47 | 20.76 | 0.3 ms |
+| Barcelona 0:30, Enhanced | moon shadows (off saves) | 20.34 to 20.48 | 19.67 (at 599 MHz against 640) | 0.7 to 0.8 ms |
+| Nordschleife 11:45, Vanilla, 991 | own draw distances | 22.73 to 22.75 | 23.05 | 0.3 ms |
+
+The plain form gains nothing on the Quest though Qualcomm's compiler gives it 8 registers against 9: what it leaves out
+was a branch its pixels already passed over. Triangles against pixels: render scale 1.0 against 0.25 (eyes at 0.31 of
+the size), Magione alone and Highlands at the back of ten GT86s held on the grid: App 20.6 -> 15.1 and 22.9 -> 17.5 ms,
+but the small runs at 492 MHz (the GPU less loaded) against 640; scaled to 640, the work that does not shrink with the
+pixels (TAA's upscaling aside) is about 7.3 of 21.3 ms alone and 11.4 of 24.4 behind the grid: a third and a half, not
+the 10 to 25% guessed. The render-stage trace (`ovrgpuprofiler -e`, then `-t 0.5`) at 1.0: binning 3.2 ms a frame alone
+(14% of the GPU's stages), 5.6 behind the grid (23%), before each bin's own vertices in its render stage. So triangles
+(and draws) are worth cutting: the own car's seat bake, opponents' levels, the track's hidden pieces.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the
@@ -395,7 +466,10 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   survey (Eurographics 2020) gives it: a Gaussian over the new frame's samples, and the new frame's share by its nearest one (their
   eq. 9 and 10). Catmull-Rom in five looks, Halton jitter over 8 x the enlargement squared places, and a wider clamp where nothing
   moves are also FSR 2's, Jimenez's (Call of Duty, SIGGRAPH 2017) or Quantum Break's. Three cheap differences from them, as the
-  panel's switches under TAA's Upscale (`--taa-share-speed <px>`, `--taa-box-falloff <k>`, `--taa-clip`; not kept in args.txt):
+  panel's switches under TAA's Upscale (`--taa-share-speed <px>`, `--taa-box-falloff <k>`, `--taa-clip`; not kept in args.txt).
+  All three are the headset's defaults since 2026-12-20, at 8, 2 and on (0, 0 and `--no-taa-clip` for the upscaler without
+  them): first turned down in the headset as less steady, then found to take away a great deal of the artifacts when the
+  picture is enlarged from the lower sizes. They do nothing where the eyes are drawn whole:
   - Moving: the new frame's whole share in every pixel where the picture moves this many target pixels a frame, in step below it.
     The history, resampled every frame, blurs as it moves the less the new frame counts (Yang et al., Amortized Supersampling 2009,
     eq. 11); our share falls to 0.06 far from a sample. FSR 2 caps the history's weight by speed in the same way.
@@ -514,7 +588,9 @@ bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 
 - Sharpen, on by default: TAA's own (RCAS, "Temporal upscaling" above; `--taa-sharpen`). The compositor's normal sharpening
   (`XR_FB_composition_layer_settings`, 0.3 ms of the compositor's time) was the first Sharpen, taken out 2026-12-16 for its
-  halos; its quality sharpening (Meta Quest Super Resolution) sharpened too much and left rainbow-colored speckles.
+  halos; its quality sharpening (Meta Quest Super Resolution) sharpened too much and left rainbow-colored speckles. Both are back
+  since 2026-12-20 for comparisons, for RCAS's cost (the debug panel's "Sharpen by", `--compositor-sharpen 1|2`, not kept in
+  args.txt): RCAS's pass is then left out.
 - Upscaling, Native by default (the panel, while driving): how much of the resolution is drawn, a side: Native all of it, Quality
   0.67, Balanced 0.58, Performance 0.5 (`--render-scale`, which takes any share from 0.25 to 1.5). Below 1 TAA's history and the
   headset's images keep the resolution's size, each of their pixels taking the samples the jitter put near it
@@ -666,6 +742,10 @@ see (and the moving cars, which it does not hold). At night in heavy rain at 82 
 at the face's level 1; read at level 3 (distance changes slowly) and left out for materials blurred past about 10
 degrees (exponent under 9), 0.9 ms (22.3 against 21.4 without it); its code alone, off, 0.35. With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
 512 drawn two faces a frame took 3.5 ms against 1.1 at 128 and one, the user seeing no difference between the sizes.
+
+It is looked up only where it counts for something: in the cabin most surfaces see no sky the way they would mirror it, or
+say they mirror nothing. From the seat that leaves it out on 30% of the frame at Magione (the Miata) and 61% on the Nordschleife
+(the 991 Turbo S), with the same picture; nothing to measure on a PC, the Quest's to be measured.
 
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,

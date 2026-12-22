@@ -104,6 +104,14 @@ only 70 to 78% of texels there, and Margin 8 held *less* than Margin 4. The firs
 second would, with the row's own texel standing in for the texel being decided, and falls back to the row texel
 itself when it is a near thing (what the rows above and below may need). Agreement went to 98 to 100%.
 
+With the slower side reaching ([The slower side](#the-slower-side)), neither pass looks farther than anything could reach
+from (`reach_of` in `motion_edges.frag`). What takes a texel over moves slower against the car than the texel does, so the two
+move apart by less than twice the texel's own speed and what the car's motion itself differs by between them
+(`render::carried_spread`, one number an eye a frame: none with the head still in the car). The cabin, the sky and the
+road far ahead then look at nothing: with the head still, 88 to 89% of the texels at 160 and 180 km/h, and at most 6 to 7
+reads a texel where there were 53. The motion that comes out is the same, bit for bit, in all seven places and head
+movements compared.
+
 ### Results
 
 With Reach 0.4 and Margin 4, at the three speeds (texels landing inside the cabin when pushed along half their motion;
@@ -224,7 +232,8 @@ change it; one view instead of two took it to 1.85 ms.
 So the world's motion and depth are drawn once (`ForwardRenderer::draw_motion_centre`, `--motion-centre on|off`, on by
 default), into a picture of their own: a view as the first eye's, moved to the middle of the two, its sides opened
 by what half the eyes' distance apart shows of a thing 0.8 m away (and a margin), at the eyes' texels a degree. The
-car the eyes sit in is too near for that, and is still drawn into each eye's motion after.
+car the eyes sit in is too near for that, and is still drawn into each eye's motion, first: the rest is
+then worked out only where the car is not.
 
 Each eye's texel then follows its own line of sight through the centre's picture (`ForwardRenderer::reproject_motion`,
 `motion_from_centre.frag`): from 0.8 m out to the far distance, a step a texel of the centre's picture (seven or so at
@@ -238,6 +247,10 @@ On the desktop, at 256x208 against both eyes drawn whole: motion within 0.015 te
 99th percentile; about 200 texels of the 53,000 an eye differ between sky and something, single texels both ways along the
 skyline. On the Quest (fixed eyes, the grid above), the motion part went from 5.54 ms to 3.87: the centre's picture
 2.5 ms (binning 1.68), each eye's from it with the car drawn in 1.57 (binning the car 0.62).
+
+Its matrices are taken about the eyes' middle, not the world's: 8 km from a map's middle (the Shutoko Revival Project
+at Shibaura) 32-bit floats inverted the world's own too loosely, and a texel in ten was off by over 0.1 texels (half an
+eye's pixel) of the motion drawn for each eye; now by 0.017. Nearer the middle of a track it made no difference.
 
 ## Far foliage left out of the motion
 

@@ -4,10 +4,16 @@
 
 #include "openac/formats/fmod/bank.h"
 #include "openac/formats/fmod/events.h"
+#include "openac/sound/car_sound.h"
+#include "openac/sound/mixer.h"
+
+#include "base/file.h"
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <vector>
 
 using namespace openac;
 using gt3r::Bytes;
@@ -113,7 +119,7 @@ Bytes cat(std::initializer_list<Bytes> parts) {
 }
 
 enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET, TIMELINE, REGION, MOD_A, MOD_R,
-             LOWPASS, EQ, CURVE_C };
+             LOWPASS, EQ, CURVE_C, CHILD };
 
 Bytes parameter(int id, const char* name, float max) {
     Bytes b;
@@ -142,22 +148,33 @@ Bytes controller(int curve, int target, int param, u32 property) {
     put(b, guid(curve)), put(b, guid(target)), put(b, guid(param)), put(b, guid(curve)), put32(b, property);
     return chunk("CTRL", b);
 }
-Bytes instrument(int id, const fmod::Guid& file, float db, float semitones, int autopitch, float root) {
-    Bytes waib;
-    put(waib, guid(id)), put(waib, file);
+Bytes inst_chunk(float db, float semitones, int autopitch, float root, bool loops) {
     Bytes inst(123, 0);
     auto f = [&](size_t at, float v) { std::memcpy(inst.data() + at, &v, 4); };
     f(16, db), f(20, semitones), f(33, 100), f(69, root);
-    std::memset(inst.data() + 24, 0xFF, 4), inst[28] = 1; // loops
+    if (loops) std::memset(inst.data() + 24, 0xFF, 4), inst[28] = 1;
     if (autopitch) std::memcpy(inst.data() + 53, guid(autopitch).bytes.data(), 16);
     std::memcpy(inst.data() + 83, guid(GROUP).bytes.data(), 16);
-    return object("WAIT", cat({chunk("WAIB", waib), chunk("INST", inst)}));
+    return chunk("INST", inst);
+}
+Bytes instrument(int id, const fmod::Guid& file, float db, float semitones, int autopitch, float root, bool loops = true) {
+    Bytes waib;
+    put(waib, guid(id)), put(waib, file);
+    return object("WAIT", cat({chunk("WAIB", waib), inst_chunk(db, semitones, autopitch, root, loops)}));
+}
+// A multi instrument that plays once, choosing of one.
+Bytes multi(int id, int child, float db, float semitones, int autopitch, float root) {
+    Bytes muib, plst;
+    put(muib, guid(id));
+    put32(plst, 2), put32(plst, 1), head(plst, 1, 20), put(plst, guid(child)), putf(plst, 100);
+    return object("MUIT", cat({chunk("MUIB", muib), chunk("PLST", plst), inst_chunk(db, semitones, autopitch, root, false)}));
 }
 
 // One event: rpms (0..10,000) and throttle; "idle" from 0 to 3000 rpm at -2 dB, its pitch rpm / 1000; "on_7500" from
 // 4000 to 10,000, an octave up, fading in to 5000 rpm. Both through a group whose volume follows throttle (-80 dB at
 // 0.1 and below, 0 at 0.95 and above, the fader's map between) into the event's master at -4 dB.
-Bytes event_proj(bool effects = false) {
+// `in_multi`: "on_7500" chosen by a multi instrument in its place, looping itself (1) or playing once (2).
+Bytes event_proj(bool effects = false, int in_multi = 0) {
     Bytes evtb;
     put(evtb, guid(E)), evtb.resize(evtb.size() + 16 + 32, 0), put(evtb, guid(MASTER));
     put32(evtb, 0x7FFFFFFF), put32(evtb, 128), put32(evtb, 0), evtb.push_back(0);
@@ -181,7 +198,10 @@ Bytes event_proj(bool effects = false) {
     // The second sample's audio file (FILE0 for the first): the bank's own WAV chunk names sample 1.
     Bytes wav0;
     put(wav0, guid(FILE0)), put32(wav0, 12), put32(wav0, 0), put32(wav0, 0), wav0.push_back(0), wav0.push_back(0);
-    return cat({list("LIST", "WAVS", chunk("WAV ", wav0)), list("LIST", "EVTS", object("EVNT", chunk("EVTB", evtb))),
+    const fmod::Guid file1 = *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}");
+    const Bytes on = in_multi ? instrument(CHILD, file1, 0, 0, 0, 1, in_multi == 1) : instrument(I1, file1, 0, 12, 0, 1);
+    const Bytes multis = in_multi ? list("LIST", "MUIS", multi(I1, CHILD, 0, 12, 0, 1)) : Bytes{};
+    return cat({multis, list("LIST", "WAVS", chunk("WAV ", wav0)), list("LIST", "EVTS", object("EVNT", chunk("EVTB", evtb))),
                 list("LIST", "PMLS", object("PMLO", chunk("PMLB", pmlb))),
                 list("LIST", "PRMS", cat({parameter(P_RPMS, "rpms", 10000), parameter(P_THROTTLE, "throttle", 1)})),
                 list("LIST", "MBSS", object("MBUS", cat({chunk("MBSB", mbsb), bus_chunk(-4, effects ? LOWPASS : 0)}))),
@@ -189,8 +209,7 @@ Bytes event_proj(bool effects = false) {
                 list("LIST", "MPGS", chunk("MAP ", map)),
                 list("LIST", "CRVS", cat({curve(CURVE_T, {{0.1f, -42, 0}, {0.95f, 0, 0}}), curve(CURVE_F, {{4000, 0, 0}, {5000, 1, 0}})})),
                 list("LIST", "CTRS", cat({controller(CURVE_T, GROUP, P_THROTTLE, 0), controller(CURVE_F, I1, P_RPMS, 4)})),
-                list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000),
-                                          instrument(I1, *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}"), 0, 12, 0, 1)}))});
+                list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000), on}))});
 }
 
 // A low-pass (3100 Hz, resonance 1) on the master, its cutoff following throttle (22,000 Hz at 0, 1000 at 1); a
@@ -211,7 +230,7 @@ Bytes effects_proj() {
 
 // The event's timeline: "on_7500" once from 1 s for 0.5 s, the loop region from 0 to 2 s (48 kHz frames). "idle" with an
 // envelope (attack 0.05 s, release 0.1 s) and up to 3 semitones of random pitch.
-Bytes timeline_proj() {
+Bytes timeline_proj(u32 region_end = 96000) {
     Bytes tlnb;
     put(tlnb, guid(TIMELINE)), put(tlnb, guid(E));
     head(tlnb, 0, 0);
@@ -220,7 +239,7 @@ Bytes timeline_proj() {
     head(tlnb, 1, 22), put(tlnb, guid(REGION)), put32(tlnb, 0), put16(tlnb, 0);
     head(tlnb, 0, 0);
     Bytes trnb;
-    put(trnb, guid(REGION)), put(trnb, guid(REGION)), put32(trnb, 96000), put32(trnb, 96000), put32(trnb, 1);
+    put(trnb, guid(REGION)), put(trnb, guid(REGION)), put32(trnb, region_end), put32(trnb, region_end), put32(trnb, 1);
     Bytes adsr(76, 0), random(50, 0);
     auto f = [](Bytes& b, size_t at, float v) { std::memcpy(b.data() + at, &v, 4); };
     std::memcpy(adsr.data(), guid(MOD_A).bytes.data(), 16), std::memcpy(adsr.data() + 16, guid(I0).bytes.data(), 16);
@@ -263,6 +282,24 @@ TEST(fmod_events) {
     CHECK(v.size() == 1 && v[0].gain == 0);
     v = at(500, 0.525f); // the curve halfway (-21 on the fader), the map's -40 dB
     CHECK(v.size() == 1 && near(v[0].gain, std::pow(10.0f, -46.0f / 20)));
+}
+
+// A multi instrument that plays once: of instruments that loop, it goes on while in range as they do (some cars' engine
+// notes); of ones that play once, once.
+TEST(fmod_multi_instrument_loops_as_its_own) {
+    for (const int kind : {1, 2}) {
+        const auto bank = fmod::parse_bank(test_bank(event_proj(false, kind)));
+        CHECK(bank.has_value());
+        if (!bank) return;
+        const auto events = fmod::read_events(*bank);
+        CHECK(events.size() == 1);
+        if (events.size() != 1) return;
+        const auto v = fmod::evaluate(events[0], {6000, 1});
+        CHECK(v.size() == 1);
+        if (v.size() != 1) return;
+        const fmod::Instrument& on = events[0].instruments[size_t(v[0].instrument)];
+        CHECK(on.samples == std::vector<int>{1} && on.loops == (kind == 1));
+    }
 }
 
 TEST(fmod_timeline) {
@@ -357,4 +394,63 @@ TEST(fmod_guids) {
     const auto lines = fmod::parse_guids("{d1cd7211-834d-4f6c-8b03-5bca57d0e346} bank:/abarth500\r\n"
                                          "not a line\n{2f697f63-6f14-4320-b3b3-b369da5eaffa} event:/cars/abarth500/engine_int\n");
     CHECK(lines.size() == 2 && lines[1].second == "event:/cars/abarth500/engine_int" && lines[0].first == *g);
+}
+
+// A car folder whose backfire is the test event.
+struct PopperCar {
+    std::filesystem::path root, car;
+    PopperCar(const char* name, const Bytes& bank) : root(std::filesystem::temp_directory_path() / name) {
+        car = root / "content" / "cars" / "popper";
+        std::filesystem::create_directories(car / "sfx");
+        const std::string guids = guid(E).str() + " event:/cars/popper/backfire_int\r\n";
+        CHECK(gt3r::write_host_file((car / "sfx" / "popper.bank").string(), bank));
+        CHECK(gt3r::write_host_file((car / "sfx" / "GUIDs.txt").string(), Bytes(guids.begin(), guids.end())));
+    }
+    ~PopperCar() { std::filesystem::remove_all(root); }
+};
+
+// A car's backfire made of a looping recording (as many of the game's are: a pop on a timeline of 2 s), begun again before
+// it is over and then run out: its voices stop. Let go as they were, each would play for the rest of the drive.
+TEST(car_sound_stops_a_looping_backfire) {
+    const PopperCar popper("openac_test_backfire", test_bank(event_proj()));
+    sound::Mixer mixer(48000);
+    auto s = sound::CarSound::load(popper.car.string(), mixer);
+    CHECK(s != nullptr);
+    if (!s) return;
+    sound::CarSoundState st;
+    st.rpm = 6000, st.inside = true; // ("on_7500" loops there)
+    const sound::Listener ear;
+    std::vector<float> out(2 * 480);
+    size_t most = 0;
+    const auto step = [&](double throttle) {
+        st.throttle = throttle;
+        s->update(st, ear, 0.01), mixer.mix(out.data(), 480);
+        most = std::max(most, mixer.voices());
+    };
+    for (int i = 0; i < 10; ++i) step(1), step(0); // the throttle let go ten times in 0.2 s
+    CHECK(s->report() == "backfire_int 10" && most <= 2); // (the one before fading out as the next begins)
+    for (int i = 0; i < 20; ++i) step(0);
+    CHECK(mixer.voices() == 0);
+}
+
+// A backfire whose timeline has a loop region up to its end (1.5 s): played through once, not round and round.
+TEST(car_sound_ends_a_backfire_with_a_loop_region) {
+    const PopperCar popper("openac_test_backfire_region", test_bank(cat({event_proj(), timeline_proj(72000)})));
+    sound::Mixer mixer(48000);
+    auto s = sound::CarSound::load(popper.car.string(), mixer);
+    CHECK(s != nullptr);
+    if (!s) return;
+    sound::CarSoundState st;
+    st.rpm = 6000, st.inside = true;
+    const sound::Listener ear;
+    std::vector<float> out(2 * 480);
+    const auto step = [&](double throttle) {
+        st.throttle = throttle;
+        s->update(st, ear, 0.01), mixer.mix(out.data(), 480);
+    };
+    step(1), step(0);
+    for (int i = 0; i < 100; ++i) step(0);
+    CHECK(mixer.voices() > 0); // (1 s in: under way)
+    for (int i = 0; i < 100; ++i) step(0);
+    CHECK(mixer.voices() == 0);
 }

@@ -192,7 +192,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.taa = l.taa_available = l.dynamic_available = l.dynamic_resolution = true;
     l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
     l.taa_share_speed = 8, l.taa_box_falloff = 2, l.taa_sharpen = 0.5f;
-    l.taa_sharpen_by_size = true;
+    l.taa_sharpen_by_size = l.can_sharpen = l.draw_choice = true;
     l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -430,14 +430,21 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::Unindent();
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    ImGui::BeginDisabled(!live.can_sharpen);
+    labeled("Sharpen by", [&] { ImGui::Combo("##sharpenby", &live.compositor_sharpen, "RCAS\0Headset\0Headset, best\0"); });
+    ImGui::SetItemTooltip("A comparison: the picture sharpened by RCAS (below), or by the headset as it shows it, RCAS left out. "
+                          "The headset's has no strength to set");
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(live.compositor_sharpen > 0);
     labeled("RCAS", [&] {
         ImGui::SliderFloat("##taarcas", &live.taa_sharpen, 0.0f, 1.0f, live.taa_sharpen > 0 ? "%.2f" : "Off", ImGuiSliderFlags_AlwaysClamp);
     });
     ImGui::SetItemTooltip("The picture sharpened after TAA (FSR's RCAS; the pause screen's Sharpen)");
+    ImGui::EndDisabled();
     ImGui::Indent();
     ImGui::Checkbox("By size", &live.taa_sharpen_by_size);
     ImGui::SetItemTooltip("RCAS this strong from 1.5 times the drawn size, less below, none drawn whole; off: this strong at "
-                          "every size");
+                          "every size. The headset's: only while the eyes are drawn smaller; off: always");
     ImGui::Unindent();
     labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
@@ -468,6 +475,19 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SameLine();
     ImGui::Checkbox("Grass", &live.grass);
     ImGui::SetItemTooltip("The track's cards of grass and bushes; costs more GPU time (2.1 ms at Magione, 0.6 at Brands Hatch)");
+    ImGui::BeginDisabled(!live.draw_choice);
+    ImGui::Checkbox("Own draw distances", &live.draw_nearest);
+    ImGui::SetItemTooltip("The track's pieces drawn by the way to their nearest point; off: AC's rule, to their middle, as from its "
+                          "cockpit. Not on a streamed track");
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Shaders by drive", &live.specialized);
+    ImGui::SetItemTooltip("The eyes' shaders made without what this drive can never have (rain, haze, shadows, reflection; display or "
+                          "linear light), made again when that changes; off: every part read at each draw, as compiled");
+    ImGui::BeginDisabled(!live.can_anisotropy);
+    choices("Aniso", {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}, live.anisotropy);
+    ImGui::SetItemTooltip("Anisotropic filtering of the world's textures: sharper at a slant (the road ahead), more GPU time; "
+                          "Off: trilinear only. Changing it takes a moment (--anisotropy, 4x by default; not kept)");
+    ImGui::EndDisabled();
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
     ImGui::Checkbox("Record races", &live.record_races);
@@ -674,6 +694,15 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("The clouds' shadows where each falls on the track; off: all of it darker as one passes the car");
     ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
+    ImGui::Checkbox("Moon shadows", &live.moon_shadows);
+    ImGui::SetItemTooltip("Shadows cast by the moon by night (its shadow maps drawn as the sun's); off: none, its light everywhere");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!live.lights_low);
+    // (The lights at low resolution's, in the Look column above: here for the room.)
+    ImGui::Checkbox("Lean", &live.low_forms);
+    ImGui::SetItemTooltip("The lamps' shader at low resolution without what a mesh does not use: the lights on the ground only for "
+                          "the ground, no search for a texel at a pixel's depth; off: every mesh in the whole form, as before");
+    ImGui::EndDisabled();
     {
         // The levels as chosen go to the log too, as the options that give them.
         bool chosen = false;
@@ -687,25 +716,25 @@ void HeadsetMenu::draw_light(float height, Live& live) {
             if (ImGui::SliderFloat("##moonlight", &moon, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon = moon / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The moon's light at night on the road, the cars and the clouds (100% as made)");
+        ImGui::SetItemTooltip("The moon's light at night on the road, the cars and the clouds (100%% as made)");
         float night_sky = live.light_levels.night_sky * 100;
         labeled("Night sky", [&] {
             if (ImGui::SliderFloat("##night-sky", &night_sky, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.night_sky = night_sky / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The night sky's own brightness: the sky, its clouds and the far haze, not the stars, the moon or its light (100% as made)");
+        ImGui::SetItemTooltip("The night sky's own brightness: the sky, its clouds and the far haze, not the stars, the moon or its light (100%% as made)");
         float stars = live.light_levels.stars * 100;
         labeled("Stars", [&] {
             if (ImGui::SliderFloat("##stars", &stars, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.stars = stars / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The stars' brightness (100% as made)");
+        ImGui::SetItemTooltip("The stars' brightness (100%% as made)");
         float moon_glow = live.light_levels.moon_glow * 100;
         labeled("Moon glow", [&] {
             if (ImGui::SliderFloat("##moon-glow", &moon_glow, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon_glow = moon_glow / 100;
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100% as made; with Moonlit sky)");
+        ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100%% as made; with Moonlit sky)");
         if (chosen)
             std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
                         double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow));

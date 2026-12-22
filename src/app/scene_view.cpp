@@ -410,6 +410,7 @@ int run_scene(const SceneOptions& options) {
                 std::fprintf(stderr, "cannot write %s\n", opt.sound_out.c_str());
                 return 1;
             }
+            if (const size_t left = drive->sound_left_over()) std::printf("sound: %zu voices still playing 300 s after the sound stopped\n", left);
         }
         return 0;
     }
@@ -449,11 +450,12 @@ int run_scene(const SceneOptions& options) {
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
-        shadows.skip_dark = !opt.dark_shadows;
+        shadows.skip_dark = !opt.dark_shadows, shadows.moon = opt.moon_shadows;
         std::optional<render::ForwardRenderer> renderer;
         const auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
-                             render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}, render::MirrorOptions{opt.mirror_size});
+                             render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}, render::MirrorOptions{opt.mirror_size},
+                             &drive->lighting());
             renderer->set_lights_per_tile(opt.lights_per_tile);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_lights_draw(opt.lights_draw);
@@ -762,7 +764,7 @@ int run_scene(const SceneOptions& options) {
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
                 views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
-                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f), views.lod_nearest = opt.draw_nearest && !drive->stream();
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0})), gr::normalize(ahead - e)}, true);
             } else {
@@ -771,7 +773,7 @@ int run_scene(const SceneOptions& options) {
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f;
                 views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
-                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f), views.lod_nearest = opt.draw_nearest && !drive->stream();
                 carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0})), gr::normalize(look - eye)}, false);
             }

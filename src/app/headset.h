@@ -53,6 +53,11 @@ struct HeadsetOptions {
     // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;
+    // Its eyes in the lean forms (render::ForwardRenderer::set_low_forms; the debug panel's Light › Lean): `--low-forms lean|whole`.
+    bool low_forms = true;
+    // Its eyes' shaders made for the drive's switches, what it can never have left out (render::ShaderSwitches;
+    // the debug panel's Light › Specialized): `--specialize on|off`; off, every part read from the uniforms.
+    bool specialized = true;
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     int lights_low_fine[2] = {1, 1}; // held steady at a grid this many times finer each way (1 x 1: their own)
     bool lights_low_car = true;      // the car's own lights' share held as it moves with the car (else in the world)
@@ -92,6 +97,7 @@ struct HeadsetOptions {
     int still_world = 0;     // from this frame drawn on, the seat held where it was (the car's own motion left out)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     bool dark_shadows = false; // SceneOptions::dark_shadows
+    bool moon_shadows = true;  // SceneOptions::moon_shadows (the debug panel's Light › Moon shadows)
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
     float others_shadows = -1; // SceneOptions::others_shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)
@@ -100,6 +106,9 @@ struct HeadsetOptions {
     // A track's grass and bushes (render::MeshSurface::grass; the settings' Grass and Bushes). Off in the headset: 2.1 ms
     // of the frame at Magione on the Quest (eyes, reflection and mirrors), 0.6 at Brands Hatch.
     bool grass = false;
+    // A track read whole drawn by our own draw distances (render/draw_reach.h), else AC's at its cockpit's FOV
+    // (render::headset_lod_scale): `--draw-distance nearest|ac`. For comparisons, not kept in args.txt.
+    bool draw_nearest = true;
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
     bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):
     bool mirror_perspective = false; // each its own reflection, the car in it
@@ -132,14 +141,19 @@ struct HeadsetOptions {
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
     float taa_blend = 0.45f, taa_clamp = 1.25f; // render::TemporalOptions (the headset's blend: the desktop's is 0.3)
     bool taa_sharp = true;
-    // Enlarging, comparisons (render::TemporalOptions; not kept in args.txt): the new frame's whole share where the picture
-    // moves so many target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped.
-    float taa_share_speed = 0, taa_box_falloff = 0;
-    bool taa_clip = false;
+    // Enlarging (render::TemporalOptions; not kept in args.txt): the new frame's whole share where the picture moves so many
+    // target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped. On since
+    // 2026-12-20: far fewer artifacts enlarging from the lower sizes, by eye in the headset.
+    float taa_share_speed = 8, taa_box_falloff = 2;
+    bool taa_clip = true;
     // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS; the player's Sharpen): its strength (0: off), growing
-    // with the enlargement or fixed. (The compositor's own sharpening is never asked for: it halos.)
+    // with the enlargement or fixed.
     float taa_sharpen = 1;
     bool taa_sharpen_by_size = true;
+    // The headset's compositor sharpening in its place, for comparisons (gt3r::xr::Settings::sharpening: 1 its cheap filter, 2
+    // its best; 0: TAA's): while the eyes are drawn smaller than shown, or at any size without taa_sharpen_by_size. Not kept
+    // in args.txt; turned down 2026-12-16 for its halos.
+    int compositor_sharpen = 0;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it): 1.4 ms of the Quest's GPU behind a full grid

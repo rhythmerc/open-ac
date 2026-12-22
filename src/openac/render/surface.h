@@ -18,6 +18,15 @@ struct MeshSurface {
     // centre; a piece cut from a larger mesh, the whole mesh's (docs/STREAMING.md).
     bool lod_from = false;
     float lod_middle[3] = {};
+    // Our own draw distances (render/draw_reach.h), a track's alone: lod_out as its file has it; measured: its box's half
+    // sides, in the mesh's frame, and how far from its nearest point it is drawn (0: it has a stand-in farther off, and
+    // swaps with it by lod_in and lod_out).
+    float lod_file = 0;
+    bool measured = false;
+    float reach_half[3] = {}, reach = 0;
+    // It lies on the ground (on the track's physical ground or facing up; a streamed piece: facing up), any draw distance:
+    // the eyes' lights at low resolution then take the lights on the ground (ForwardRenderer::set_low_forms).
+    bool ground_lit = false;
     // Its place in its track's models' order, 1 up (0: the order of the items and their meshes): pieces of a pack drawn
     // in many items keep the order of the meshes they were cut from where distances tie.
     unsigned order = 0;
@@ -96,7 +105,7 @@ struct MeshSurface {
 };
 
 // Whether two meshes' surfaces are drawn alike, but for where they are drawn from (lod_in, lod_out, lod_from,
-// lod_middle) and their order: pieces side by side drawn in one call (ForwardRenderer's joined draws). A field added
+// lod_middle, lod_file, measured, reach_half, reach) and their order: pieces side by side drawn in one call (ForwardRenderer's joined draws). A field added
 // to MeshSurface goes here too.
 inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
     auto same = [](const float* x, const float* y, int n) {
@@ -116,10 +125,10 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
            a.glare_tarmac == b.glare_tarmac && a.glare_exp == b.glare_exp && a.glare_max == b.glare_max && a.maps == b.maps &&
            a.emissive == b.emissive && a.emissive_red == b.emissive_red && a.emissive_plain == b.emissive_plain && a.fresnel_c == b.fresnel_c &&
            a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
-           a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.adjust == b.adjust;
+           a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.adjust == b.adjust && a.ground_lit == b.ground_lit;
 }
 // (Grows when MeshSurface does: a reminder to add its new field to same_look. thin_tail is not of its look: the eyes draw
 // a joined run whole, the motion pass each mesh's own ranges.)
-static_assert(sizeof(MeshSurface) == 244, "a field added to MeshSurface: add it to same_look");
+static_assert(sizeof(MeshSurface) == 272, "a field added to MeshSurface: add it to same_look");
 
 } // namespace openac::render

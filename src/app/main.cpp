@@ -223,6 +223,10 @@
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
 //            --lights-draw n (an experiment: the eyes' lights from each draw's own list of up to n, 1..16; 0: off),
+//            --low-forms lean|whole (in the headset, the eyes' shaders with the lights at low resolution: lean, the
+//            ground's look-up only on the ground and no search, ForwardRenderer::set_low_forms; whole: as before)
+//            --specialize on|off (the eyes' shaders made without what the drive can never have: render::ShaderSwitches;
+//            off: every part read from the uniforms, as compiled)
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
@@ -268,10 +272,13 @@
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --dark-shadows on|off                                its shadows drawn while it gives no light too (off: left out)
+//   --moon-shadows on|off                                the moon's shadows by night (on)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
 //   --wet-lamps n                                        the side of the map of lamps a wet road mirrors (default 128; 0: none)
 //   --grass on|off                                       a track's grass and bushes (its ksGrass meshes; default on)
+//   --draw-distance nearest|ac                           a track's draw distances: ours, from each piece's nearest point
+//                                                        (a headset's default; render/draw_reach.h), or AC's (a window's)
 //   --mirror-size n                                      the mirrors' picture's width (default 512; 0: no mirrors)
 //   --no-mirrors                                         the car's mirrors show no picture (headset; the panel's setting)
 //   --mirror-perspective                                 each mirror its own reflection of the eyes' view, the car in it
@@ -281,13 +288,15 @@
 //   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3; the headset's 0.45), how far the last frames' colors may
 //                                                        be from the new one's (1.25 standard deviations), the last
 //                                                        frames read bilinearly (cheaper, blurs)
-//   --taa-share-speed <px>, --taa-box-falloff <k>,      enlarging (headset), comparisons (render::TemporalOptions): the new frame's
-//   --taa-clip                                           whole share where the picture moves so many pixels a frame (0: off),
-//                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
-//                                                        history clipped towards their mean
+//   --taa-share-speed <px>, --taa-box-falloff <k>,      enlarging (headset; render::TemporalOptions): the new frame's whole
+//   --taa-clip | --no-taa-clip                           share where the picture moves so many pixels a frame (8; 0: off),
+//                                                        the clamp's samples counting exp(-k d^2) by nearness (2; 0: alike),
+//                                                        the history clipped towards their mean (on)
 //   --taa-sharpen 0..1, --taa-sharpen-fixed             (headset) the picture sharpened after TAA (AMD's RCAS; 1): that strong
 //                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size (the
 //                                                        pause screen's Sharpen)
+//   --compositor-sharpen 0|1|2                           (headset) its compositor's sharpening in that one's place, for
+//                                                        comparisons: 1 its cheap filter, 2 its best (0)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-taa-car, --no-mirror-taa             the car too, or not (the default); not the mirrors' pictures
@@ -978,8 +987,10 @@ int main(int argc, char** argv) {
         else if (a == "--taa-share-speed" && i + 1 < argc) headset.taa_share_speed = std::clamp(float(std::atof(argv[++i])), 0.0f, 100.0f);
         else if (a == "--taa-box-falloff" && i + 1 < argc) headset.taa_box_falloff = std::clamp(float(std::atof(argv[++i])), 0.0f, 4.0f);
         else if (a == "--taa-clip") headset.taa_clip = true;
+        else if (a == "--no-taa-clip") headset.taa_clip = false;
         else if (a == "--taa-sharpen" && i + 1 < argc) headset.taa_sharpen = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--taa-sharpen-fixed") headset.taa_sharpen_by_size = false;
+        else if (a == "--compositor-sharpen" && i + 1 < argc) headset.compositor_sharpen = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
@@ -1004,6 +1015,8 @@ int main(int argc, char** argv) {
         else if (a == "--head-rise" && i + 1 < argc) headset.head_rise = float(std::atof(argv[++i]));
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
+        else if (a == "--low-forms" && i + 1 < argc) headset.low_forms = std::string(argv[++i]) != "whole";
+        else if (a == "--specialize" && i + 1 < argc) headset.specialized = std::string(argv[++i]) != "off";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
         else if (a == "--ground-lights" && i + 1 < argc) {
             const char* v = argv[++i];
@@ -1034,6 +1047,7 @@ int main(int argc, char** argv) {
         else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 1.0f, 4.0f);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--dark-shadows" && i + 1 < argc) scene.dark_shadows = headset.dark_shadows = std::string(argv[++i]) == "on";
+        else if (a == "--moon-shadows" && i + 1 < argc) scene.moon_shadows = headset.moon_shadows = std::string(argv[++i]) != "off";
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;
             if (std::sscanf(argv[++i], "%f,%f,%f", &r[0], &r[1], &r[2]) != 3 || !(r[0] > 0 && r[1] > r[0] && r[2] > r[1])) r[0] = 0;
@@ -1044,6 +1058,7 @@ int main(int argc, char** argv) {
             scene.reflection_proxy = headset.reflection_proxy = std::clamp(float(std::atof(argv[++i])), 0.0f, 1000.0f);
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--grass" && i + 1 < argc) scene.grass = headset.grass = std::strcmp(argv[++i], "off") != 0;
+        else if (a == "--draw-distance" && i + 1 < argc) scene.draw_nearest = headset.draw_nearest = std::strcmp(argv[++i], "ac") != 0;
         else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") scene.mirrors = headset.mirrors = false;

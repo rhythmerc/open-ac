@@ -363,6 +363,34 @@ TEST(sim_car_launches_and_shifts) {
     CHECK(std::fabs(p.x) < 1); // straight
 }
 
+// The automatic gearbox gets up its gears however the car's UP sits to its limiter (an install's Supra names 6800 of
+// 6800): the tires' slip keeps the car's own speed just short of the limiter, and it once stayed in a low gear there.
+// So too with a torque that dies before an UP past it. One gear at a time, and none back down under full throttle.
+TEST(sim_automatic_shifts_up_at_the_limiter) {
+    const FlatGround ground;
+    auto top_gear = [&](const char* up, const char* power) {
+        auto files = small_car_files();
+        std::string& d = files["drivetrain.ini"];
+        d.replace(d.find("UP=6000"), 7, up);
+        if (power) files["power.lut"] = power;
+        CarSim car(read_car_spec(files, "small"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.throttle = 1;
+        int gear = 0;
+        for (int i = 0; i < int(60 / CarSim::kStep); ++i) {
+            car.step(c);
+            if (car.state().gear == gear) continue;
+            CHECK(car.state().gear == gear + 1);
+            gear = car.state().gear;
+        }
+        std::printf("  %s%s: gear %d at %.0f km/h\n", up, power ? ", the torque gone by 6000" : "", gear, car.forward_speed() * 3.6);
+        return gear;
+    };
+    for (const char* up : {"UP=6000", "UP=6450", "UP=6500", "UP=9000"}) CHECK(top_gear(up, nullptr) >= 4);
+    CHECK(top_gear("UP=6400", "0|200\n1000|240\n3000|320\n5500|300\n6000|0\n7000|0\n") >= 4);
+}
+
 // A front held up by its heave spring alone (its corners' springs and dampers 0): it settles level, and under full
 // throttle its wheels keep their load (no spring at all would let them leave the ground and bounce).
 TEST(sim_heave_spring_holds_an_axle) {

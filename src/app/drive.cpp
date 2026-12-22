@@ -605,6 +605,20 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
             }
         l->model = ac::kn5_model(cm.model, opt, l->notes, &l->surfaces);
         if (csp) csp->mark(cm.model, l->model, l->surfaces), l->lamps = csp->lamps_of(cm.model);
+        // On the ground for the lights on the ground (MeshSurface::ground_lit): most of a few normals spread over it facing
+        // up, within 45 degrees (a piece has no physical ground at hand here).
+        for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i) {
+            const gt3r::scene::Mesh& mesh = l->model.meshes[i];
+            if (mesh.vertices.empty()) continue;
+            const auto& m = mesh.transform; // column-major
+            const size_t step = std::max<size_t>(1, mesh.vertices.size() / 24);
+            int tried = 0, up = 0;
+            for (size_t k = 0; k < mesh.vertices.size(); k += step, ++tried) {
+                const float* n = mesh.vertices[k].normal;
+                up += m[1] * n[0] + m[5] * n[1] + m[9] * n[2] > 0.7f;
+            }
+            l->surfaces[i].ground_lit = up * 5 >= tried * 3;
+        }
         for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
             if (const int node = l->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                 render::MeshSurface& s = l->surfaces[i];
@@ -721,6 +735,13 @@ void Drive::stop_sound() {
     thunder_.reset();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
+}
+
+size_t Drive::sound_left_over() {
+    stop_sound();
+    std::vector<float> block(2 * 4800);
+    for (int i = 0; i < 3000 && mixer_ && mixer_->voices() > 0; ++i) mix_sound(block.data(), block.size() / 2);
+    return mixer_ ? mixer_->voices() : 0;
 }
 
 namespace {
@@ -1327,6 +1348,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     std::printf("loaded in %.1f s: track %zu triangles, %zu textures; %.0f MB of pictures\n", double(SDL_GetTicksNS() - t0) / 1e9,
                 triangles, textures, double(d->texture_bytes_) / 1048576.0);
 
+    // How far its meshes are drawn by our own rule (render/draw_reach.h), where a view asks for it. Not a pack's pieces.
+    {
+        std::vector<render::ReachPart> parts;
+        for (auto& l : d->track_) parts.push_back({&l->model, &l->surfaces, l->position});
+        std::printf("draw distances: %d meshes by their nearest point\n", render::measure_reach(parts));
+    }
+
     // What the car touches, and the car's physics.
     if (layout) {
         d->ground_ = std::make_unique<sim::TrackCollision>(surfaces);
@@ -1340,7 +1368,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         // (their normals within 45 degrees of straight up: terrain with no surface of its own). And what rain does to
         // a mesh (MeshSurface::wet) from the ground it lies on, over what its names say (render/wet.h
         // wet_kind_on_ground: a road's on paved surfaces, a rough ground's on grass, gravel, sand).
-        int grounds = 0, roads = 0, rough = 0, plain = 0;
+        int grounds = 0, roads = 0, rough = 0, plain = 0, lit = 0;
         for (auto& l : d->track_)
             for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i) {
                 const gt3r::scene::Mesh& mesh = l->model.meshes[i];
@@ -1348,7 +1376,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 if (!s.grass && !mesh.primitives.empty())
                     if (const auto was = s.wet; (s.wet = render::wet_kind_on_ground(mesh, l->position.data(), *d->ground_, was)) != was)
                         ++(s.wet == render::MeshSurface::Wet::Road ? roads : s.wet == render::MeshSurface::Wet::Rough ? rough : plain);
-                if (s.lod_out <= 0 || mesh.vertices.empty()) continue;
+                // (Every mesh, for the lights on the ground: MeshSurface::ground_lit; the ground as drawn only those with
+                // draw distances.)
+                if (mesh.vertices.empty()) continue;
                 const auto& m = mesh.transform; // column-major
                 const size_t step = std::max<size_t>(1, mesh.vertices.size() / 24);
                 int tried = 0, on = 0, up = 0;
@@ -1363,10 +1393,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                     if (hit && hit->surface >= 0 && hit->normal.y > 0.5)
                         on += !d->ground_->surface(hit->surface).wall;
                 }
-                if (tried > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
+                if (tried > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) {
+                    s.ground_lit = true, ++lit;
+                    if (s.lod_out > 0) s.ground = true, ++grounds;
+                }
             }
-        std::printf("track: %d meshes of ground; wet, by the ground under them, %d more as road, %d as rough ground, %d plain\n",
-                    grounds, roads, rough, plain);
+        std::printf("track: %d meshes of ground (%d on it in all); wet, by the ground under them, %d more as road, %d as rough ground, %d plain\n",
+                    grounds, lit, roads, rough, plain);
     }
     if (d->car_) {
         if (const auto files = sim::car_data_files(opt.car)) {
@@ -1827,6 +1860,9 @@ void Drive::shade_sun() {
     light_.steady_reflections = look_.steady_reflections;
     light_.car_glints = look_.car_glints;
     light_.car_wetness = look_.raining() && look_.car_wet ? rain_.wetness : 0.0f;
+    // What this drive's settings leave possible at all (render::ShaderSwitches): wet surfaces only with the rain on, the
+    // haze towards the sun only with its switch; else the eyes' shaders are made without their code.
+    light_.may_wet = look_.raining() && (look_.wet || look_.car_wet), light_.may_haze = weather_ && look_.sun_haze;
     // The rain landing on the road past the splashes drawn about the eyes (light/drops.h): inside 7 m they stand for it.
     const light::RainLanding g = light_.puddles && look_.ripples ? light::rain_landing(rain_.intensity) : light::RainLanding{};
     light_.landing.at_once = g.at_once, light_.landing.life = g.life, light_.landing.splash = g.splash, light_.landing.light = g.light;

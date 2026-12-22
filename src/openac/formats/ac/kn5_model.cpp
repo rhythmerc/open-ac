@@ -161,7 +161,7 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
     s.takes_shadows = mt.shader != "ksTree";
     s.grass = mt.shader == "ksGrass";
     s.wet = render::wet_kind_named(mt.shader, mt.name, n.name);
-    s.lod_in = n.lod_in, s.lod_out = n.lod_out;
+    s.lod_in = n.lod_in, s.lod_out = s.lod_file = n.lod_out;
     if (n.lod_out > 0 && n.sphere[3] > 0) { // (measured from its file's sphere: docs/STREAMING.md)
         s.lod_from = true;
         for (size_t k = 0; k < 3; ++k) s.lod_middle[k] = n.sphere[k];

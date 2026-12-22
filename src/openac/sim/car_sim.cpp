@@ -111,6 +111,11 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
     inertia_ = diagonal(d);
     inertia_inv_ = diagonal({1 / d.x, 1 / d.y, 1 / d.z});
     s_.engine_omega = rad(spec_.idle_rpm * 6);
+    top_rpm_ = spec_.limiter_rpm;
+    float peak = 0;
+    for (const auto& [at, t] : spec_.torque) peak = std::max(peak, t);
+    if (peak > 0)
+        while (top_rpm_ > spec_.idle_rpm && lut(spec_.torque, top_rpm_) < 0.1 * peak) top_rpm_ -= 10;
     set_aids(aids_);
 }
 
@@ -246,11 +251,15 @@ void CarSim::shift_logic(const Controls& c) {
         return;
     }
     if (shift_wait_ > 0 || top == 0) return;
-    const double rpm = gear_rpm(s_.gear); // the car's speed, not the engine's (which lags a shift) or the wheels' (which spin)
-    const double up = spec_.shift_up_rpm > 0 ? spec_.shift_up_rpm : 0.95 * spec_.limiter_rpm;
+    // The car's speed through the gear, not the engine's (which lags a shift) or the wheels' (which spin). Up past UP, or
+    // where the engine has no more to give: cars name an UP at the limiter, or so close under it that the tires' slip
+    // keeps the car's own speed from ever reaching it. There the driven wheels' speed says so, while they are not spinning.
+    const double road = gear_rpm(s_.gear), spent = kSpentRevs * top_rpm_;
+    const double up = std::min(spec_.shift_up_rpm > 0 ? double(spec_.shift_up_rpm) : 0.95 * spec_.limiter_rpm, spent);
     const double down = spec_.shift_down_rpm > 0 ? spec_.shift_down_rpm : std::max(1.5 * spec_.idle_rpm, 0.5 * up);
-    if (rpm > up && s_.gear < top && s_.clutch > 0.99) set(s_.gear + 1);
-    else if (s_.gear > 1 && rpm < down && gear_rpm(s_.gear - 1) < 0.95 * up) set(s_.gear - 1);
+    const bool out_of_revs = wheel_rpm(s_.gear) > spent && road > 0.97 * spent;
+    if ((road > up || out_of_revs) && s_.gear < top && s_.clutch > 0.99) set(s_.gear + 1);
+    else if (s_.gear > 1 && road < down && gear_rpm(s_.gear - 1) < 0.95 * up) set(s_.gear - 1);
 }
 
 std::array<double, 4> CarSim::drive_share() const {
@@ -260,12 +269,22 @@ std::array<double, 4> CarSim::drive_share() const {
     return {f / 2, f / 2, (1 - f) / 2, (1 - f) / 2};
 }
 
+double CarSim::gear_ratio(int gear) const {
+    return (gear > 0 && size_t(gear) <= spec_.gears.size() ? spec_.gears[size_t(gear - 1)] : gear < 0 ? spec_.reverse : 0) * spec_.final_drive;
+}
+
 double CarSim::gear_rpm(int gear) const {
-    const double g = gear > 0 && size_t(gear) <= spec_.gears.size() ? spec_.gears[size_t(gear - 1)] : gear < 0 ? spec_.reverse : 0;
     const std::array<double, 4> share = drive_share();
     double radius = 0;
     for (size_t i = 0; i < 4; ++i) radius += share[i] * corners_[i].axle->tyre.radius;
-    return forward_speed() / std::max(0.05, radius) * g * spec_.final_drive * 60 / (2 * kPi);
+    return forward_speed() / std::max(0.05, radius) * gear_ratio(gear) * 60 / (2 * kPi);
+}
+
+double CarSim::wheel_rpm(int gear) const {
+    const std::array<double, 4> share = drive_share();
+    double omega = 0;
+    for (size_t i = 0; i < 4; ++i) omega += share[i] * s_.wheels[i].omega;
+    return omega * gear_ratio(gear) * 60 / (2 * kPi);
 }
 
 void CarSim::step(const Controls& c) {
@@ -388,8 +407,7 @@ void CarSim::step(const Controls& c) {
         inertia[i] = t.angular_inertia + dt * t.radius * stiff[i];
     }
     const std::array<double, 4> share = drive_share();
-    const double gear_ratio = s_.gear > 0 && size_t(s_.gear) <= spec_.gears.size() ? spec_.gears[size_t(s_.gear - 1)] : s_.gear < 0 ? spec_.reverse : 0;
-    const double ratio = gear_ratio * spec_.final_drive;
+    const double ratio = gear_ratio(s_.gear);
     const double rpm = s_.rpm();
     double engage = c.auto_clutch ? std::clamp((rpm - spec_.autoclutch_min_rpm) / std::max(1.0f, spec_.autoclutch_max_rpm - spec_.autoclutch_min_rpm), 0.0, 1.0) : 1;
     engage = std::min(engage, 1 - std::clamp(c.clutch, 0.0, 1.0));

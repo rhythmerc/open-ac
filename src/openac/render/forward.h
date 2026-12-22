@@ -37,6 +37,7 @@
 
 #include "render/gpu_context.h"
 #include "render/gpu_model.h"
+#include "openac/render/draw_reach.h"
 #include "render/math3d.h"
 #include "openac/render/rain_drops.h"
 #include "openac/render/windscreen.h"
@@ -70,10 +71,29 @@ struct Views {
     // Draw distances are AC's at a vertical FOV of 80 degrees: a mesh's distance is weighed by the view's vertical FOV
     // over 80 (docs/STREAMING.md, "What a draw distance is measured from").
     float lod_scale = 1;
+    // Our own draw distances in their place, for a track's meshes (render/draw_reach.h).
+    bool lod_nearest = false;
+    ReachRule reach() const { return {lod_scale, lod_nearest}; }
 };
 
 // Views::lod_scale for a vertical FOV in degrees.
 inline float lod_scale_for(float fov_degrees) { return fov_degrees > 0 ? fov_degrees / 80.0f : 1.0f; }
+
+// A headset's: its eyes see some 96 degrees, at which AC's rule takes a track's road away from under the car (the
+// Nordschleife's asphalt is drawn to 750 m from the middle of pieces 1.5 km across). So no shorter than AC draws from its
+// own cockpit's camera, which tracks are made for. A streamed track's by the eyes' own FOV: its scale chooses its cells'
+// detail and what is read too.
+inline constexpr float kCockpitFov = 56.0f;
+inline float headset_lod_scale(float fov_degrees, bool streamed) {
+    const float own = lod_scale_for(fov_degrees), cockpit = lod_scale_for(kCockpitFov);
+    return streamed || own < cockpit ? own : cockpit;
+}
+
+// Space warp's steady edges (shaders/motion_edges.frag): the most the motions of two things carried with the eyes' car
+// differ, texels a frame of a w x h picture, where they are within `reach` texels of each other and of any reversed depth
+// up to `nearest`: none with the head still in the car, more the faster it moves (near things then pass far ones).
+// `held`: this frame's normalized device coordinates -> the last frame's clip space, for a point carried with the car.
+float carried_spread(const gr::Mat4& held, int w, int h, float reach, float nearest);
 
 // A material's emission set each frame (a track's CSP material adjustment, MeshSurface::adjust): from `off` to `on` by
 // `share`, a side the material's own when its flag says so.
@@ -210,6 +230,22 @@ struct Lighting {
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
     // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
     bool linear = false;
+    // What the drive's settings leave possible at all, for the eyes' shaders (ShaderSwitches): wet (rain on the
+    // surfaces or the cars: wetness, water, puddles, car_wetness) and the haze towards the sun (sun_haze). False: never
+    // this drive, their code left out (a frame that has them all the same is drawn with it, made again).
+    bool may_wet = true, may_haze = true;
+};
+
+// The eyes' shader's switches (forward.frag's specialization constants), from the drive's settings
+// (ForwardRenderer::switches_for): what a drive can never have is left out of the code the GPU runs; and a part turned
+// off to time it is gone from the shader rather than passed over.
+struct ShaderSwitches {
+    int linear = 2;         // 0 display space, 1 linear light, 2 either (Lighting::linear read at each draw)
+    bool shadows = true;    // false: no shadow maps (ShadowOptions size 0)
+    bool reflection = true; // false: no reflection map (ReflectionOptions size 0)
+    bool wet = true;        // false: never wet (Lighting::may_wet)
+    bool haze = true;       // false: no haze towards the sun (Lighting::may_haze)
+    bool operator==(const ShaderSwitches&) const = default;
 };
 
 struct ShadowOptions {
@@ -220,6 +256,9 @@ struct ShadowOptions {
     // None drawn (nor read) while the sun gives no light (Lighting::sun_strength or its colour 0: rain, AC's overcast
     // weathers, the dusk before the moon's light): the picture the same. False: drawn anyway (to compare).
     bool skip_dark = true;
+    // Cast by the moon too, where its light is the scene's (Lighting::Sky::glow set); false: none by night, its light
+    // falling everywhere.
+    bool moon = true;
 };
 
 struct ReflectionOptions {
@@ -283,8 +322,10 @@ public:
         Uint32 views = 1;  // 2: multiview passes (the device's SDL_PROP_GPU_DEVICE_MAX_VIEWS_NUMBER >= 2)
         bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
+    // `first_light`: the first frames' lighting, so that the eyes' shaders are made for its drive's switches at once
+    // (null: as compiled, made again for them at the first frame).
     ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {},
-                    const ReflectionOptions& reflection = {}, const MirrorOptions& mirror = {});
+                    const ReflectionOptions& reflection = {}, const MirrorOptions& mirror = {}, const Lighting* first_light = nullptr);
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
@@ -300,6 +341,8 @@ public:
     bool prepare_samples(SDL_GPUSampleCount samples);
     SDL_GPUSampleCount samples() const { return target_.samples; }
     void set_skip_dark_shadows(bool on) { shadow_options_.skip_dark = on; }
+    void set_moon_shadows(bool on) { shadow_options_.moon = on; }
+    bool moon_shadows() const { return shadow_options_.moon; }
 
     // A model and where it stands.
     struct Item {
@@ -380,6 +423,16 @@ public:
     // seat the car's own body covers much of the view, and the round of meshes no light reaches (above) would put far
     // track before it. On: about 1 ms less of the eyes on the Quest (docs/LIGHTING_COST.md "Cars first").
     void set_cars_first(bool on) { cars_first_ = on; }
+    // The lights at low resolution's eyes in their lean forms (true): the meshes on the ground (MeshSurface::ground_lit)
+    // with the lights on the ground's look-up, the rest without, none with the sixteen texels' search (forward.frag
+    // LOW_GROUND, LOW_SEARCH). False: every mesh in the whole form, both in it (as before 2026-12-20), for comparisons.
+    void set_low_forms(bool lean) { low_forms_ = lean; }
+    // The eyes' shaders made for the drive's switches (true; switches_for), or as compiled, every part read from the
+    // uniforms at each draw (false: for comparisons). Their pipelines made again (upload_lights) whenever the switches
+    // a frame asks for change: a setting changed, or a frame needing a part left out.
+    void set_specialized(bool on) { specialized_ = on; }
+    ShaderSwitches switches_for(const Lighting& light) const;
+    const ShaderSwitches& switches() const { return switches_; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
     int lit_draws() const { return lit_draws_; }
@@ -489,8 +542,8 @@ public:
     // the motion's time): what is not carried with the eyes drawn (as draw_motion draws) in one view between them,
     // `centre` (and `last_centre`, its last frame's, as draw_motion's `last_views`), wide enough for both eyes' sight of
     // what is farther than the nearest it is looked for (reproject_motion), into a w x h target of its own; then in
-    // begin_motion_edges' pass of both eyes, reproject_motion makes each eye's from it, and draw_motion with
-    // MotionItems::Carried draws what is carried with the eyes (the car the eyes sit in) over it in both views.
+    // begin_motion_edges' pass of both eyes, draw_motion with MotionItems::Carried draws what is carried with the eyes (the
+    // car the eyes sit in) in both views, and reproject_motion makes each eye's from it wherever nothing of that is.
     // `eyes_per_texel` as draw_motion's. Returns false when it was not drawn.
     // The world's cut-out meshes (alpha-tested: foliage's cards; not the cars') left out of the motion pass past `m`
     // metres from the eyes (to their sphere): their pixels take the motion and depth of what is behind them, the ground
@@ -510,6 +563,10 @@ public:
     // along each texel's sight from `start` (the eyes' reversed depth of the nearest point looked for) out, the first
     // thing the centre's picture shows there (shaders/motion_from_centre.frag), seen from the eye now (`eyes`) and the
     // last frame (`last_eyes`, as draw_motion's `last_views`). `y_sign` as draw_motion's.
+    // Drawn after what is carried with the eyes: only where the pass has nothing yet (what is carried hides the world,
+    // whatever their depths: nothing of the world is between the eyes and the car they sit in). Its depth only in w.
+    // can_reproject_motion: whether it will, asked in that pass before anything is drawn (else all is drawn in both views).
+    bool can_reproject_motion();
     bool reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes, float start,
                           float y_sign);
     // Which items draw_motion draws: all; the world's (still or going their own way); those carried with the eyes
@@ -668,7 +725,7 @@ private:
     };
     enum class Of { Track, Moving, Travelling };
     static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
-    float shadow_lod_scale_ = 1; // the views' (Views::lod_scale) the shadows are cast for
+    ReachRule shadow_reach_; // the views' (Views::reach) the shadows are cast for
     void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
                            const gr::Vec3& eye, Of of, Stats* stats);
     // A mesh left out of every pass whatever its distance (grass while set_grass is off).
@@ -711,10 +768,15 @@ private:
         SDL_GPUGraphicsPipeline* rippling = nullptr;
         // The cars' meshes (forward.frag CARS; car_form()): the same five in a shader of their own, the lamps' glints
         // and a wet car's colour, so the track's pixels pay nothing for that code.
-        struct {
+        struct Five {
             SDL_GPUGraphicsPipeline *opaque = nullptr, *cutout = nullptr, *blended = nullptr, *cutout_marked = nullptr,
                                     *blended_marked = nullptr;
+            bool made(bool marked) const { return opaque && cutout && blended && (!marked || (cutout_marked && blended_marked)); }
         } car;
+        // LowLights' alone (set_low_forms): the meshes on the ground's (MeshSurface::ground_lit), with the lights on the
+        // ground's look-up (forward.frag LOW_GROUND; the rest's without it); and the whole form, both that and the
+        // sixteen texels' search, for every mesh (LOW_GROUND, LOW_SEARCH), for comparisons.
+        Five ground, whole;
     } eye_pipelines_[kEyeLights];
     // Whether a mesh in the eyes is drawn in the cars' form: a car's (moving or travelling) while their lamps glint or
     // they are wet.
@@ -753,9 +815,20 @@ private:
     };
     EyeSet spare_;
     SDL_GPUShader* eye_vs_ = nullptr;
-    SDL_GPUShader* eye_fs_[kEyeLights][2] = {}; // opaque, cut-out
-    SDL_GPUShader* eye_ripples_[kEyeLights] = {};
-    SDL_GPUShader* eye_car_fs_[kEyeLights][2] = {}; // opaque, cut-out
+    // The eyes' fragment shaders, each form (forward.frag), made for a set of switches.
+    struct EyeShaders {
+        SDL_GPUShader* fs[kEyeLights][2] = {}; // opaque, cut-out
+        SDL_GPUShader* ripples[kEyeLights] = {};
+        SDL_GPUShader* car[kEyeLights][2] = {}; // opaque, cut-out
+        SDL_GPUShader* ground[2] = {}, *whole[2] = {}; // LowLights' (EyePipelines::ground, whole)
+    } eye_shaders_;
+    bool make_eye_shaders(const ShaderSwitches& s, EyeShaders& out); // false: a form every pass needs not made
+    void release_eye_shaders(EyeShaders& shaders);
+    ShaderSwitches switches_;   // those of eye_shaders_
+    bool specialized_ = true;   // set_specialized's
+    bool specialize(const ShaderSwitches& s); // the eyes' shaders and pipelines made for these (false: kept as they were)
+    bool low_forms_ = true;    // set_low_forms's
+    bool ground_bound_ = false; // the eyes' pass has its ground pipelines bound
     bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
     void release_eye_set(EyeSet& set);
     void swap_eye_set(EyeSet& set); // with the members in use

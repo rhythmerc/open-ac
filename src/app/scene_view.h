@@ -69,6 +69,7 @@ struct SceneOptions {
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     bool dark_shadows = false; // drawn while the sun gives no light too (render::ShadowOptions::skip_dark off)
+    bool moon_shadows = true;  // cast by the moon by night (render::ShadowOptions::moon)
     int lights_draw = 0;      // an experiment: ForwardRenderer::set_lights_draw (HeadsetOptions::lights_draw)
     bool join_draws = true;   // ForwardRenderer::set_join_draws (HeadsetOptions::join_draws)
     int lights_per_tile = 16; // the most lights a tile holds (render::LightTiles; HeadsetOptions::lights_per_tile)
@@ -79,6 +80,7 @@ struct SceneOptions {
     float reflection_proxy = 15; // looked up as from where the car is now, on a sphere this many metres about it (0: as drawn)
     int wet_lamps = 128;       // the side of the map of lamps a wet road mirrors (render::ForwardRenderer::set_wet_lamps; 0: none)
     bool grass = true;         // a track's grass and bushes (render::MeshSurface::grass)
+    bool draw_nearest = false; // our own draw distances (render/draw_reach.h), not AC's (which a window keeps)
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none
     bool mirrors = true;       // the car's mirrors show what is behind
     bool mirror_perspective = false; // each mirror its own reflection of the view (render::Mirror)

@@ -49,19 +49,28 @@ public:
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.45f, taa_clamp = 1.25f;
         bool taa_sharp = true;
-        float taa_share_speed = 0, taa_box_falloff = 0; // HeadsetOptions'
-        bool taa_clip = false;
-        float taa_sharpen = 1; // (these two: HeadsetOptions')
+        float taa_share_speed = 8, taa_box_falloff = 2; // HeadsetOptions'
+        bool taa_clip = true;
+        float taa_sharpen = 1; // (these three: HeadsetOptions')
         bool taa_sharpen_by_size = true;
+        int compositor_sharpen = 0;
+        bool can_sharpen = false; // (read) the headset's compositor can
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
         bool lights_low = true;   // HeadsetOptions::lights_low
+        bool low_forms = true;    // HeadsetOptions::low_forms
+        bool specialized = true;  // HeadsetOptions::specialized
         bool ground_lights = true; // HeadsetOptions::ground_lights
         bool lights_fine = false;  // HeadsetOptions::lights_low_fine 1 x 2 (else 1 x 1)
         bool ground_show = false;  // HeadsetOptions::ground_show
         float lights_scale = 1;   // HeadsetOptions::lights_scale
         bool taa_car = false;     // the car too
         bool grass = false;       // a track's grass and bushes (HeadsetOptions::grass)
+        bool draw_nearest = true; // HeadsetOptions::draw_nearest
+        bool moon_shadows = true; // HeadsetOptions::moon_shadows
+        int anisotropy = 4;       // HeadsetOptions::anisotropy: 1 (off), 2, 4, 8 or 16
+        bool can_anisotropy = true; // (read) the GPU filters so
+        bool draw_choice = false; // (read) the track has a choice of it: read whole
         bool taa_auto = false;    // dynamic resolution may draw with 2x MSAA in its place (HeadsetOptions::taa_auto)
         bool taa_auto_off = false; // (read) it does now
         bool taa_mirrors = true;  // the mirrors' pictures too

@@ -471,8 +471,11 @@ std::vector<Event> read_events(const Bank& bank, Routing* routing) {
             if (r == ix.instruments.end()) return -1;
             Instrument inst = r->second.inst;
             for (const Guid& child : r->second.children)
-                if (const auto c = ix.instruments.find(child); c != ix.instruments.end())
+                if (const auto c = ix.instruments.find(child); c != ix.instruments.end()) {
                     inst.samples.insert(inst.samples.end(), c->second.inst.samples.begin(), c->second.inst.samples.end());
+                    // One that plays once of instruments that loop: the one chosen goes on as long as it is in range.
+                    inst.loops = inst.loops || c->second.inst.loops;
+                }
             inst.autopitch = r->second.has_autopitch ? param_index(r->second.autopitch) : -1;
             inst.bus = bus_index(r->second.bus, bus_index);
             inst.automations = automations_of(ix, g, e, er.timeline);

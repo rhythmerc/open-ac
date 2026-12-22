@@ -13,7 +13,10 @@
 // target). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the
 // threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them.
 // A mirror shows its picture (render/forward.h draw_mirror) in place of the texture, with no light of its own. Colours and lighting are worked in half
-// precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
+// precision (mediump: twice as fast on mobile GPUs, in half the registers); positions, texture coordinates, the shadow maps',
+// the sun's highlight and the alpha test's threshold in full.
+// The uniforms' colours and weights are half precision too: a sum takes the precision of its most precise part, so one
+// full-precision uniform in it makes it full (before, 36% of the lean form's arithmetic was half; after, 54%).
 // The lights (add_lights) in three forms, the renderer choosing one a pass (render/forward.h EyeLights): each pixel
 // adding up its tile's (as built, and the mirrors' and the reflection map's); LIGHTS_LOW: taken from the lights at low
 // resolution alone; NO_LIGHTS: none (a frame without lights). The two others leave out the code they do not run: the
@@ -22,6 +25,11 @@
 // and registers (add_lights; docs/LIGHTING.md "Lights at low resolution", its cost in the eyes). RIPPLES (with any of
 // the eyes' forms but DRAW_LIGHTS and CUTOUT): a wet road's opaque meshes while rain lands on them, past the splashes
 // about the eyes (rain_landing): a form of its own, so no other mesh holds its code or its registers.
+// LIGHTS_LOW's own parts, each where it counts (render/forward.h set_low_forms): LOW_GROUND, the lights on the ground's
+// look-up, in the form for the meshes on the ground (MeshSurface::ground_lit); LOW_SEARCH, the sixteen texels' search, in
+// none but the whole form kept for comparisons (and LOW_TOP's, which keeps both). Without the search a pixel none of
+// whose four texels is at its depth takes the nearest of them in depth (the road just past the hood's outline the hood's
+// light, not none: the dark band the search was made for, 2026-12-11, which the lights on the ground now mostly cover).
 
 #define NM_RED -1.0
 layout(location = 0) in mediump vec3 v_normal;
@@ -39,29 +47,29 @@ layout(set = 2, binding = 2) uniform mediump sampler2D u_detail_r;
 layout(set = 2, binding = 3) uniform mediump sampler2D u_detail_g;
 layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
 layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
-layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
+layout(set = 2, binding = 6) uniform mediump sampler2DArrayShadow u_shadow; // a layer per cascade (its coordinates in full precision, its share in half)
 layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, as drawn
 layout(set = 2, binding = 8) uniform mediump sampler2DArray u_mirror;  // a mirror's picture: a layer an eye, or one; on a
                                                                         // wet road (puddle_at.z > 0), the puddles' map
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sun;      // xyz: towards the sun (world, unit); w: its strength
-    vec4 ambient;  // rgb: the ambient light
-    vec4 material; // x ambient, y diffuse, z specular weights; w specular exponent
-    vec4 emission; // rgb: emitted light; w: alpha test threshold (< 0: none)
+    mediump vec4 ambient;  // rgb: the ambient light
+    mediump vec4 material; // x ambient, y diffuse, z specular weights; w specular exponent
+    vec4 emission;         // rgb: emitted light; w: alpha test threshold (< 0: none; full precision: the edges' cover)
     vec4 target;   // x: the power the lit colour is raised to as it is written; y: 1 when the mesh is blended (else its
                    // alpha is a mask); z: 1 when the target has several samples and an alpha-tested mesh's alpha is its
                    // pixels' cover; w: 1 when lit in linear light (the picture decoded)
-    vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
+    mediump vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
                    // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
                    // the model's x and z times scale.x and scale_v.x; y: gain; z: the exposure's curve (exposed()); w: the reflection map's side once it is drawn (else 0)
     vec4 scale;    // the details' multipliers (r, g, b, a)
-    vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
-    vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
-    vec4 overhead; // rgb: the sky's colour straight up (display space); w: the fog's distance, metres
-    vec4 fog;      // rgb: the fog's colour; w: 1 when it thickens with the distance, 0 with the depth along the view
-    vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
+    mediump vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
+    mediump vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
+    mediump vec4 overhead; // rgb: the sky's colour straight up (display space); w: the fog's distance, metres
+    mediump vec4 fog;      // rgb: the fog's colour; w: 1 when it thickens with the distance, 0 with the depth along the view
+    mediump vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
                    // alpha weighs it (an opaque mesh's mask), 0 nothing
     vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
                    // exponent, blue the reflection's weight (in place of the picture's alpha); y: a mirror, its picture
@@ -69,17 +77,17 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // layer (< 0: the eye drawn's); w: the alpha an opaque mesh writes (1; for
                    // render/temporal.h a moving item's 0; in a mirror's
                    // picture, alpha-tested meshes' too, the depth with 2, a moving item's -1)
-    vec4 sky_sun;     // rgb: the sun's colour in the sky (display space); w: 1 when the mesh takes no shadows
-    vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
+    mediump vec4 sky_sun;     // rgb: the sun's colour in the sky (display space); w: 1 when the mesh takes no shadows
+    mediump vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
     vec4 scale_v;     // layers.x 3: the details' multipliers along v; layers.x 2 with z 1: u_detail_nm at the UVs times xy
-    vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
-    vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
+    mediump vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
+    mediump vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
                       // emission is not times the picture; z: above 0.5 when the emission is of a brightness past the
                       // display's (a CSP config's): its brightest channel held to z (1; in the reflection map, more:
                       // Lighting::car_glints), the others in proportion, so it keeps its hue;
                       // w: 1 on a car (moving or travelling), which takes no light from the lights on the ground
     vec4 lights;      // the lights' grid (render/lights.h): xy its corner's x and z, z a tile's side, w tiles a side (0: no lights)
-    vec4 water;       // a wet road's water (render/wet.h), whatever weighs the material's own (its txMaps, its details' or
+    mediump vec4 water;       // a wet road's water (render/wet.h), whatever weighs the material's own (its txMaps, its details' or
                       // picture's alpha): x its mirror over the material's, 0.02 + 0.98 (1 - n.v)^5 at most x (0: none);
                       // y the least weight of the specular (the sun's and the lights'; 0: none); z: 1 to add the lamps
                       // it mirrors (u_wet_lamps) at its share
@@ -87,18 +95,18 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // road's height from w, g: the water's depth there, mm; layer 1 the pavement's hollows, mm, a tile of
                       // 16 m repeated over the world, mipmapped): xy its corner (world x and z), z one over
                       // its side, metres (0: none), w the height its heights are from (world y)
-    vec4 puddle_by;   // x: the water's depth past which it stands; y: past which its film is whole (below it, damp); z:
+    mediump vec4 puddle_by;   // x: the water's depth past which it stands; y: past which its film is whole (below it, damp); z:
                       // damp, the water's mirror, its specular's least weight and the exponent times this; w: damp, the colour
                       // times this
-    vec4 puddle_look; // standing water: x the colour times this; y its exponent; z its mirror at most; w its specular's
+    mediump vec4 puddle_look; // standing water: x the colour times this; y its exponent; z its mirror at most; w its specular's
                       // least weight
-    vec4 car;         // a car's (docs/LIGHTING.md "Lamps on cars", docs/RAIN.md "Wet cars"): x the lamps' glints' exponent
+    mediump vec4 car;         // a car's (docs/LIGHTING.md "Lamps on cars", docs/RAIN.md "Wet cars"): x the lamps' glints' exponent
                       // at most (1: none), the material's own squared times 1.6 below it; y their weight (0: none); z
                       // wet, its colour times 1 - z (the sky it sees)^2; w 0
-    vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
+    mediump vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
                       // cabin_bounce; `ambient` where it hides none)
-    vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
-    vec4 haze_way;    // xyz: towards the sun (world, unit); w: the exposure's gain (exposed(); 0: none)
+    mediump vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
+    mediump vec4 haze_way;    // xyz: towards the sun (world, unit); w: the exposure's gain (exposed(); 0: none)
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -135,7 +143,8 @@ layout(set = 2, binding = 15) uniform mediump sampler2D u_detail_nm; // layers.x
 layout(set = 2, binding = 16, rgba16f) uniform readonly mediump image2DArray u_wet_lamps;
 mediump vec3 wet_lamp(vec2 at) {
     const ivec2 n = imageSize(u_wet_lamps).xy;
-    const vec2 p = at * vec2(n) - 0.5, f = fract(p);
+    const vec2 p = at * vec2(n) - 0.5;
+    const mediump vec2 f = fract(p);
     const ivec2 a = clamp(ivec2(floor(p)), ivec2(0), n - 1), b = min(a + 1, n - 1);
     const mediump vec3 c00 = imageLoad(u_wet_lamps, ivec3(a.x, a.y, 0)).rgb, c10 = imageLoad(u_wet_lamps, ivec3(b.x, a.y, 0)).rgb;
     const mediump vec3 c01 = imageLoad(u_wet_lamps, ivec3(a.x, b.y, 0)).rgb, c11 = imageLoad(u_wet_lamps, ivec3(b.x, b.y, 0)).rgb;
@@ -181,6 +190,17 @@ layout(set = 3, binding = 2) uniform MirrorUniforms {
 
 layout(location = 0) out vec4 o_color;
 
+// The drive's switches (render/forward.h ShaderSwitches), as specialization constants: 2 as compiled, read from the
+// uniforms at each draw; the renderer patches 0 (or 1) in where the drive's settings rule a part out for all of it
+// (Vanilla's display space, no rain, no haze, no shadow or reflection map), so that its code is left out: what the GPU
+// runs is that drive's, and a part switched off to time it is gone from the shader, not passed over.
+layout(constant_id = 0) const int kLinear = 2;     // lit in linear light: 0 never, 1 always, 2 where target.w is 1
+layout(constant_id = 1) const int kShadows = 2;    // 0: no shadow maps (render/forward.h ShadowOptions size 0)
+layout(constant_id = 2) const int kReflection = 2; // 0: no reflection map (a material mirrors the sky's colour)
+layout(constant_id = 3) const int kWet = 2;        // 0: never wet (no water's mirror, puddles, lamps on water or wet car)
+layout(constant_id = 4) const int kHaze = 2;       // 0: no haze towards the sun
+bool linear_light() { return kLinear == 2 ? target.w > 0.5 : kLinear == 1; }
+
 #include "sky.glsl"
 #include "expose.glsl"
 
@@ -189,11 +209,11 @@ vec3 to_eye() { return eye_at[v_view].xyz - v_world; }
 
 // One layer's light at a point (its map's x, y in uv, depth in z): four bilinear comparisons half a texel apart, a 3 x 3
 // texel footprint.
-float filtered(int layer, vec3 c) {
+mediump float filtered(int layer, vec3 c) {
     // The moon's (night, which AC does not draw): one bilinear comparison, its dim light's edge less seen.
     if (low_take.w > 0.5) return texture(u_shadow, vec4(c.xy, float(layer), c.z));
     const float h = 0.5 * shadow.y;
-    float lit = texture(u_shadow, vec4(c.xy + vec2(-h, -h), float(layer), c.z));
+    mediump float lit = texture(u_shadow, vec4(c.xy + vec2(-h, -h), float(layer), c.z));
     lit += texture(u_shadow, vec4(c.xy + vec2(h, -h), float(layer), c.z));
     lit += texture(u_shadow, vec4(c.xy + vec2(-h, h), float(layer), c.z));
     lit += texture(u_shadow, vec4(c.xy + vec2(h, h), float(layer), c.z));
@@ -204,13 +224,13 @@ float filtered(int layer, vec3 c) {
 // distance, both axes): four bilinear comparisons, each placed between two texels so its two weights are the tent's and
 // weighted by their sum. The moving items' map, whose texels are a few millimetres and seen up close from the cabin, its
 // edge softened over about a centimetre.
-float filtered_wide(int layer, vec3 c) {
+mediump float filtered_wide(int layer, vec3 c) {
     if (low_take.w > 0.5) return texture(u_shadow, vec4(c.xy, float(layer), c.z)); // (the moon's: as filtered)
     const float size = 1.0 / shadow.y;
     const vec2 u = c.xy * size, b = floor(u + 0.5), s = u + 0.5 - b;
-    const vec2 w0 = 3.0 - 2.0 * s, w1 = 1.0 + 2.0 * s;                 // each pair of texels' share, out of 4
+    const mediump vec2 w0 = 3.0 - 2.0 * s, w1 = 1.0 + 2.0 * s;         // each pair of texels' share, out of 4
     const vec2 o0 = (2.0 - s) / w0 - 1.5, o1 = s / w1 + 0.5;          // where between its two texels, from b
-    float lit = w0.x * w0.y * texture(u_shadow, vec4((b + vec2(o0.x, o0.y)) * shadow.y, float(layer), c.z));
+    mediump float lit = w0.x * w0.y * texture(u_shadow, vec4((b + vec2(o0.x, o0.y)) * shadow.y, float(layer), c.z));
     lit += w1.x * w0.y * texture(u_shadow, vec4((b + vec2(o1.x, o0.y)) * shadow.y, float(layer), c.z));
     lit += w0.x * w1.y * texture(u_shadow, vec4((b + vec2(o0.x, o1.y)) * shadow.y, float(layer), c.z));
     lit += w1.x * w1.y * texture(u_shadow, vec4((b + vec2(o1.x, o1.y)) * shadow.y, float(layer), c.z));
@@ -230,8 +250,8 @@ bool in_layer(int layer, float texel, vec3 n, float ndotl, out vec3 c) {
 // How much of the sun reaches this point (0..1): the least of the moving and the travelling models' maps where they hold it and the first of
 // the track's cascades that holds it. The moving map first: where it is all shadow (in a car, most of the cabin under its
 // own roof) the cascades cannot change it and are not read.
-float sunlight(vec3 n, float ndotl) {
-    float lit = 1.0;
+mediump float sunlight(vec3 n, float ndotl) {
+    mediump float lit = 1.0;
     vec3 c;
     const int m = int(moving.x);
     if (m >= 0 && in_layer(m, shadow_texel[m], n, ndotl, c)) lit = filtered_wide(m, c);
@@ -406,6 +426,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     bool on_ground = false;
     vec3 st = vec3(0.0);
     float level = 0.0;
+#ifdef LOW_GROUND
     if (ground.x > 0.5 && emissive.w < 0.5) {
         const vec2 rel = p.xz - ground.zw;
         level = max(ceil(log2(max(max(abs(rel.x), abs(rel.y)) * ground.y, 1e-6))), 0.0);
@@ -420,6 +441,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             on_ground = max(max(off.x, off.y), max(off.z, off.w)) <= 0.25 + 0.002 / lv.z + ground_more.x;
         }
     }
+#endif
     mediump vec4 lit, towards;
     if (on_ground) {
         ground_shown = ground_more.w > 0.5, ground_tint = level;
@@ -437,6 +459,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             float best = min(min(apart.x, apart.y), min(apart.z, apart.w));
             ivec2 o = apart.x == best ? ivec2(0, 1) : apart.y == best ? ivec2(1, 1) : apart.z == best ? ivec2(1, 0) : ivec2(0, 0);
             bool unlit = all(greaterThan(vec4(gl_FragCoord.z), depths * 1.05));
+#ifdef LOW_SEARCH
             if (!unlit && best > 0.25 * gl_FragCoord.z) {
                 const bool behind = all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
 #define LOW_BESIDE(dx, dy)                                                                                                        \
@@ -452,6 +475,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #undef LOW_BESIDE
                 unlit = best > 0.25 * gl_FragCoord.z && behind;
             }
+#endif
             const ivec3 t = ivec3(clamp(ivec2(floor(at.xy * low.zw - 0.5)) + o, ivec2(0), ivec2(low.zw) - 1), v_view);
             lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
             if (unlit) lit = vec4(0.0), towards = vec4(0.0);
@@ -747,7 +771,6 @@ void main() {
         c = texture(u_texture, v_uv, sun_color.w);
     }
     const mediump float open_sky = v_color.a;
-    const mediump vec3 ambient_here = mix(cabin.rgb, ambient.rgb, open_sky);
     mediump float cover = 1.0; // an alpha-tested pixel's share covered
 #ifdef CUTOUT
     if (target.y > 0.5) {
@@ -760,6 +783,15 @@ void main() {
         if (cover < (target.z > 0.5 ? 1.0 / 32.0 : 0.5)) discard;
     }
 #endif
+    // The sun's shadows first, while little else is held: looked up after the material's code, with its numbers (and
+    // a wet road's) held across the shadow maps' reads, they took the eyes' shader past 12 registers (the GPU's own
+    // compiler's count, Mesa's for the Quest 3's Adreno 740: 16 registers, 6 waves at once against 8). Where a detail normal
+    // map may turn the pixel to the sun, whichever way the mesh faces.
+    const mediump vec3 shape = normalize(v_normal); // (the mesh's: where its shadows are looked up, n with a detail normal map)
+    const mediump vec4 to_sun = sun; // (its direction and strength in half precision; full in the uniforms, for the sky's disc)
+    const mediump float sun_facing = max(dot(shape, to_sun.xyz), 0.0);
+    const bool detail_normals = layers.x > 1.5 && layers.x < 2.5 && scale_v.z > 0.5;
+    const mediump float shade = kShadows == 0 || sky_sun.w > 0.5 ? 1.0 : sun_facing > 0.0 || detail_normals ? sunlight(shape, sun_facing) : 0.0;
     mediump float shine = 1.0;                    // the specular's weight
     mediump float exponent = max(material.w, 1.0); // the specular's exponent
     mediump float mirror = fresnel.w > 0.5 ? c.a : 1.0; // the reflection's weight
@@ -794,9 +826,9 @@ void main() {
     // across a pixel; far off, where the hollows' mipmaps average them away, the edge widens by as much as they vary
     // (3 mm), so the share of the road under water stays about what it is near.
     // (A wet car darker as far as it sees the sky: car.z, 0 dry; the cars' form alone.)
-    mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0;
-    CAR_ONLY(soak -= car.z * open_sky * open_sky;)
-    if (puddle_at.z > 0.0) {
+    mediump float pooled = 0.0, water_cap = kWet == 0 ? 0.0 : water.x, water_spec = kWet == 0 ? 0.0 : water.y, soak = 1.0;
+    CAR_ONLY(if (kWet != 0) soak -= car.z * open_sky * open_sky;)
+    if (kWet != 0 && puddle_at.z > 0.0) {
         const vec2 st = (v_world.xz - puddle_at.xy) * puddle_at.z;
         const mediump vec2 pm = textureLod(u_mirror, vec3(st, 0.0), 0.0).rg;
         const vec2 rim = abs(st - 0.5);
@@ -817,10 +849,9 @@ void main() {
         water_spec = mix(water.y * gloss, puddle_look.w, pooled);
         soak = mix(mix(puddle_by.w, 1.0, soaked), puddle_look.x, pooled);
     }
-    const mediump vec3 base = (target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
-    mediump vec3 n = normalize(v_normal);
-    const mediump vec3 shape = n; // (the mesh's: where its shadows are looked up, from n with a detail normal map)
-    if (layers.x > 1.5 && layers.x < 2.5 && scale_v.z > 0.5) {
+    const mediump vec3 base = (linear_light() ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
+    mediump vec3 n = shape;
+    if (detail_normals) {
         // The detail normal map: a normal in the frame of the UVs (red along u, green along v, blue out), the frame
         // from how the point and its UVs change across the pixel (no tangents in our vertices).
         const mediump vec3 t = texture(u_detail_nm, v_uv * scale_v.xy, sun_color.w).xyz * 2.0 - 1.0;
@@ -832,23 +863,28 @@ void main() {
         n = normalize(along_u * (k * NM_RED * t.x) + along_v * (k * t.y) + n * t.z);
     }
     mediump vec3 v = normalize(to_eye());
-    mediump float lambert = max(dot(n, sun.xyz), 0.0);
-    mediump vec3 h = normalize(sun.xyz + v);
-    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
-    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(shape, shape == n ? lambert : max(dot(shape, sun.xyz), 0.0))) * sun.w * v_model_light.z : 0.0;
+    const mediump float through = v_model_light.z;
+    mediump float lambert = max(dot(n, to_sun.xyz), 0.0);
+    // The highlight in full precision: near its peak, half precision's steps of n.h (about 0.0005) raised to a glossy
+    // material's exponent band it (a glossy board's stripes, a road's specks).
+    const vec3 h = normalize(sun.xyz + v);
+    const float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
+    mediump float sunlit = lambert > 0.0 ? shade * to_sun.w * through : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump float specular = material.z;
     if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
     if (water_spec > 0.0) shine = max(shine, water_spec / max(specular, 1e-3)); // (the water's highlight: specular x shine at least water.y)
     // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
     mediump float from_above = 0.75 + 0.25 * n.y;
-    if (target.w > 0.5) from_above = pow(from_above, 2.2);
-    mediump vec3 glow = emission.rgb * (emissive.y > 0.5 ? vec3(1.0) : base);
+    if (linear_light()) from_above = pow(from_above, 2.2);
+    const mediump vec3 emitted = emission.rgb;
+    mediump vec3 glow = emitted * (emissive.y > 0.5 ? vec3(1.0) : base);
     if (emissive.x > 0.5) {
         const mediump vec4 e = texture(u_detail_a, v_uv, sun_color.w);
-        glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
+        glow *= emissive.x > 1.5 ? vec3(e.r) : linear_light() ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)) / emissive.z, 1.0);
+    const mediump vec3 ambient_here = mix(cabin.rgb, ambient.rgb, open_sky);
     mediump vec3 lit = base * (ambient_here * (material.x * from_above) + sun_light * (material.y * lambert)) + glow;
 #ifdef RIPPLES
     mediump vec3 lamps = vec3(0.0); // the lamps' light here, for the rain's splashes (taken after their code)
@@ -896,7 +932,7 @@ void main() {
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.
     const mediump vec3 highlight = sun_light * (specular * shine * spec);
-    if (target.w < 0.5) lit += highlight;
+    if (!linear_light()) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
     if (fresnel.z > 0.0 || water_cap > 0.0) {
@@ -906,7 +942,9 @@ void main() {
 #else
         const mediump vec3 nw = pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n;
 #endif
-        const mediump float glance = 1.0 - max(dot(nw, v), 0.0);
+        // (n.v held to 1: in half precision it comes out a little over where a surface faces the eye, and the power of
+        // what is then below 0 is not a number, drawn black where added in display space: Vanilla in the headset.)
+        const mediump float glance = 1.0 - clamp(dot(nw, v), 0.0, 1.0);
         mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
         const vec3 r = reflect(-v, nw);
         // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
@@ -922,23 +960,28 @@ void main() {
         // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
         // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
-        mediump vec3 seen;
-        if (layers.w > 0.5) {
-            const mediump float level = max(log2(layers.w / exponent), 0.0);
-            seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
-            if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
-        } else {
-            seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
+        // (Not looked up where the share is none: a cabin's surfaces that see no sky that way, a material whose map says
+        // it mirrors nothing.)
+        mediump vec3 added = vec3(0.0);
+        if (share > 0.0) {
+            mediump vec3 seen;
+            if (kReflection != 0 && layers.w > 0.5) {
+                const mediump float level = max(log2(layers.w / exponent), 0.0);
+                seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
+                if (linear_light()) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
+            } else {
+                seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
+            }
+            added = share * seen;
+            // (The glints held where a lamp's colour past the display's would carry the sum past half floats' range.)
+            CAR_ONLY(added += share * min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));)
         }
         // Standing water passes on to what is under it only what its surface does not mirror, on the way in and out:
         // at a glance a puddle is all mirror.
         if (pooled > 0.0) lit *= 1.0 - pooled * water_share * (2.0 - water_share);
-        // (The glints held where a lamp's colour past the display's would carry the sum past half floats' range.)
-        mediump vec3 added = share * seen;
-        CAR_ONLY(added += share * min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));)
         // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
         // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).
-        if (water.z > 0.5) {
+        if (kWet != 0 && water.z > 0.5) {
             const mediump vec3 up = vec3(r.x, max(r.y, 0.0), r.z);
             const mediump vec2 o = up.xz / max(abs(up.x) + up.y + abs(up.z), 1e-4);
             // In a puddle brighter: standing water's level glassy surface gathers a lamp's image tight where the wet
@@ -949,7 +992,7 @@ void main() {
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
         // (In linear light not at all where it would add under a quarter of a level of 255.)
-        if (target.w < 0.5)
+        if (!linear_light())
             lit += added;
         else if (max(added.r, max(added.g, added.b)) > 1.0 / 1024.0)
             lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + added, vec3(2.2));
@@ -958,15 +1001,17 @@ void main() {
     lit += splashes; // (above the water's mirror)
 #endif
     if (horizon.w > 0.0) {
-        // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.
-        const mediump float x = min(8.0 * (fog.w > 0.5 ? length(to_eye()) : 1.0 / gl_FragCoord.w) / overhead.w, 10.0);
+        // tanh(4 z / the fog's distance), held where half precision's exp would overflow.
+        // (The distance in half precision once worked out: past its range, infinite, the share whole.)
+        const mediump float far = fog.w > 0.5 ? length(to_eye()) : 1.0 / gl_FragCoord.w;
+        const mediump float x = min(8.0 * far / overhead.w, 10.0);
         const mediump float share = horizon.w * (1.0 - 2.0 / (exp(x) + 1.0));
         // AC's share is of display space: in linear light mixed there too (its power taken as 2, for speed), or the haze
         // would lift what is dark far more than AC's.
         // Towards the sun the haze shines with its light (the droplets throw it onwards): a wide lobe and a narrow one.
         const mediump float s = max(-dot(v, haze_way.xyz), 0.0), s2 = s * s, s4 = s2 * s2;
-        const mediump float sunny = haze.w * s2 * (0.3 + 0.7 * s4 * s4);
-        if (target.w > 0.5) {
+        const mediump float sunny = kHaze == 0 ? 0.0 : haze.w * s2 * (0.3 + 0.7 * s4 * s4);
+        if (linear_light()) {
             const mediump vec3 shown = mix(sqrt(max(lit, vec3(0.0))), mix(sqrt(max(fog.rgb, vec3(0.0))), haze.rgb, sunny), share);
             lit = shown * shown;
         } else {
