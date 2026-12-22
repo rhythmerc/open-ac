@@ -342,6 +342,15 @@ TEST(light_exposure) {
                 const float s = grey_as_shown(c, gain, which);
                 near_to(light::unexposed({s, s, s}, gain, 1 + 2 * float(which)).y, c, 0.02 * double(c));
             }
+    // AgX: a middle grey kept at every punch, the dark darker and the contrast more with it; undone the same.
+    for (float punch : {0.0f, 1.0f, 2.0f}) {
+        light::ExposureTuning agx;
+        agx.curve = light::ExposureTuning::Curve::Agx, agx.punch = punch;
+        near_to(agx.shader_curve(1), 7 + 10 * double(punch), 1e-5);
+        near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, agx.shader_curve(1)).y, 0.18, 0.003);
+    }
+    near_to(light::unexposed({0.0089f, 0.0089f, 0.0089f}, 1, 17).y, 0.02, 0.0005);
+    near_to(light::unexposed({0.5854f, 0.5854f, 0.5854f}, 2, 17).y, 0.5, 0.01);
     near_to(light::unexposed({0.3f, 0.2f, 0.1f}, 0, 0).x, 0.3, 1e-6);
     // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
     light::Look l = light::Look::enhanced();

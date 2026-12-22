@@ -5,11 +5,28 @@
 //   nothing is bent where the picture is not brightened.
 // - 2, ACES: the film-like curve of the Academy Color Encoding System over the whole picture, as Stephen Hill fitted it
 //   (BakingLab, MIT: THIRD-PARTY-NOTICES.md), its light scaled so that a middle grey (0.18) stays as it is.
+// - 3 and up, AgX: Troy Sobotka's film-like curve, over the whole picture, the very bright going pale before it is cut off;
+//   as three.js has it (MIT: THIRD-PARTY-NOTICES.md), its light scaled the same. Each one up is 0.2 more of the punch
+//   (light::ExposureTuning::punch): the shown colours to a power, their saturation with it; 1 is AgX's known "Punchy" look.
 // The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
 // going pale).
 mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve) {
     if (gain <= 0.0) return c;
     c *= gain;
+    if (curve > 5.5) {
+        const highp float step_of = floor((curve - 6.0) * 0.5), punch = 0.2 * step_of;
+        // (Linear light's Rec. 709 to AgX's own colours; then its logarithm, 10 stops under the middle grey to 6.5 over.)
+        const highp vec3 v = exp2(-0.29864 + punch * (0.94146 - 0.124875 * punch)) *
+                             (max(c, vec3(0.0)) * mat3(0.54481, 0.37380, 0.08139, 0.14044, 0.75415, 0.10541, 0.08882, 0.17886, 0.73232));
+        const highp vec3 x = clamp((log2(max(v, vec3(1e-10))) + 12.47393) / 16.5, 0.0, 1.0), x2 = x * x, x4 = x2 * x2;
+        highp vec3 film = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+        film = pow(max(film, vec3(1e-6)), vec3(1.0 + 0.35 * punch));
+        film = mix(vec3(dot(film, vec3(0.2126, 0.7152, 0.0722))), film, 1.0 + 0.4 * min(punch, 1.0));
+        film *= mat3(1.12710, -0.11061, -0.01649, -0.14133, 1.15782, -0.01649, -0.14133, -0.11061, 1.25194);
+        film = pow(max(film, vec3(1e-6)), vec3(2.2));
+        film *= mat3(1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187);
+        return mix(c, clamp(film, 0.0, 1.0), curve - 6.0 - 2.0 * step_of);
+    }
     if (curve > 3.5) {
         // (In full precision: its smallest numbers are below half precision's.)
         const highp vec3 v = 1.465 * (max(c, vec3(0.0)) * mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777));

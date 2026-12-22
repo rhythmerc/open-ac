@@ -1830,7 +1830,7 @@ void Drive::relight() {
 void Drive::expose() {
     // (By day: the night's own levels are its look, light/day.h; fading out with the day.)
     light_.exposure = exposure_by_day_ > 0 && exposure_.met() ? std::exp2(exposure_.stops() * exposure_by_day_) : 0.0f;
-    light_.exposure_curve = exposure_by_day_ + 2 * float(light_levels_.exposure.curve);
+    light_.exposure_curve = light_levels_.exposure.shader_curve(exposure_by_day_);
 }
 
 void Drive::meter_light(render::ForwardRenderer& fr) {

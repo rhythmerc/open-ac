@@ -858,10 +858,11 @@ int main(int argc, char** argv) {
             const std::string name = argv[++i];
             using Tuning = openac::light::ExposureTuning;
             int k = 0;
-            while (k < 3 && name != Tuning::kCurveNames[k]) ++k;
-            if (k < 3) scene.light_levels.exposure.curve = Tuning::Curve(k);
-            else std::fprintf(stderr, "--exposure-curve %s: soft, white or aces\n", name.c_str());
+            while (k < Tuning::kCurves && name != Tuning::kCurveNames[k]) ++k;
+            if (k < Tuning::kCurves) scene.light_levels.exposure.curve = Tuning::Curve(k);
+            else std::fprintf(stderr, "--exposure-curve %s: soft, white, aces or agx\n", name.c_str());
         }
+        else if (a == "--exposure-punch" && i + 1 < argc) scene.light_levels.exposure.punch = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--stars" && i + 1 < argc) scene.light_levels.stars = std::max(float(std::atof(argv[++i])), 0.0f);

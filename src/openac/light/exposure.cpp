@@ -52,14 +52,25 @@ float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4&
     return weights > 0 ? float(sum / weights) : 0;
 }
 
+float ExposureTuning::shader_curve(float far) const {
+    const int steps = curve == Curve::Agx ? int(std::lround(std::clamp(punch, 0.0f, 2.0f) * 5)) : 0;
+    return far + 2 * float(int(curve) + steps);
+}
+
 gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
     if (gain <= 0) return shown;
-    const int which = curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
-    const float far = curve - 2 * float(which); // how far it is bent
-    // expose.glsl's curve of one grey (ACES's matrices leave a grey as it is).
+    const int which = curve > 5.5f ? 3 : curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
+    const float steps = which == 3 ? std::floor((curve - 6) / 2) : 0, punch = 0.2f * steps;
+    const float far = curve - 2 * (float(which) + steps); // how far it is bent
+    // expose.glsl's curve of one grey (ACES's and AgX's matrices leave a grey as it is).
     const auto bent = [&](float x) {
         float y = x;
-        if (which == 2) {
+        if (which == 3) {
+            const float v = std::exp2(-0.29864f + punch * (0.94146f - 0.124875f * punch)) * x;
+            const float l = std::clamp((std::log2(std::max(v, 1e-10f)) + 12.47393f) / 16.5f, 0.0f, 1.0f);
+            const float film = (((((15.5f * l - 40.14f) * l + 31.96f) * l - 6.868f) * l + 0.4298f) * l + 0.1191f) * l - 0.00232f;
+            y = std::pow(std::clamp(film, 1e-6f, 1.0f), 2.2f * (1 + 0.35f * punch));
+        } else if (which == 2) {
             const float v = 1.465f * x;
             y = std::clamp((v * (v + 0.0245786f) - 0.000090537f) / (v * (0.983729f * v + 0.4329510f) + 0.238081f), 0.0f, 1.0f);
         } else if (x > 0.6f) {
@@ -68,8 +79,8 @@ gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
         }
         return x + (y - x) * far;
     };
-    // By the brightest channel, as the curve goes by it for the most part; ACES by the light.
-    const float at = which == 2 ? 0.2126f * shown.x + 0.7152f * shown.y + 0.0722f * shown.z : std::max({shown.x, shown.y, shown.z});
+    // By the brightest channel, as the curve goes by it for the most part; ACES and AgX by the light.
+    const float at = which >= 2 ? 0.2126f * shown.x + 0.7152f * shown.y + 0.0722f * shown.z : std::max({shown.x, shown.y, shown.z});
     if (at <= 0) return {0, 0, 0};
     float lo = 0, hi = 16;
     for (int k = 0; k < 24; ++k) {

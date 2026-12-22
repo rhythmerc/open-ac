@@ -153,11 +153,15 @@ whose levels are its own look), the debug panel's Exposure tab.
 - With it the brightest is bent short of white (`shaders/expose.glsl`: from 0.6 up, white at 4), so the sky keeps its blue
   and its clouds when the rest is brightened. Applied as each surface is written, in the eyes' pass alone: the mirrors' and the
   reflection map's pictures are kept as lit. The HUD and the panels are not touched.
-- The curve is a choice while it is on trial (`--exposure-curve soft | white | aces`, the panel's Curve). `soft`: the above; it
+- The curve is a choice while it is on trial (`--exposure-curve soft | white | aces | agx`, the panel's Curve). `soft`: the above; it
   takes the display's white to 0.80 (231 of 255) even where nothing is brightened. `white`: the same with its white where the
   exposure takes the display's own, so what was white stays white and an even exposure bends nothing (past white is cut off, as
   without). `aces`: ACES's film-like curve (Stephen Hill's fit) over the whole picture, middle grey kept: dark places darker,
-  colours changed, white at 0.73.
+  colours changed, white at 0.73. `agx`: AgX's (Troy Sobotka's, as three.js has it), middle grey kept: gentler, a bright colour
+  paling before it is cut off, white at 0.54 to 0.62. `--exposure-punch <0..2>` (the panel's Punch, by 0.2; 1 by default): its
+  contrast and saturation, 0 its own, 1 the "Punchy" look known with it. How fast the shown light goes with the light (1: as it
+  is, as the first two below 0.6), at a middle grey and in the dark (0.05): ACES 1.32 and 1.62; AgX 0.85 and 1.24 at punch 0,
+  0.95 and 1.43 at 1, 1.04 and 1.60 at 2.
 - **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
 
 `--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen

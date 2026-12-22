@@ -19,10 +19,14 @@ struct ExposureTuning {
     bool by_head = false;            // the window about the way the head looks, not the way the car points
     bool by_eyes = false;            // met in the eyes' own picture, the cabin and all, about the way the head looks (not the reflection map)
     // How the brightest is bent short of white (render/shaders/expose.glsl): from 0.6 up, white at 4; the same with what was
-    // white held white; or ACES's film-like curve over the whole picture (a trial).
-    enum class Curve { Soft, White, Aces };
-    static constexpr const char* kCurveNames[] = {"soft", "white", "aces"};
+    // white held white; or a film-like curve over the whole picture, ACES's or AgX's (a trial).
+    enum class Curve { Soft, White, Aces, Agx };
+    static constexpr const char* kCurveNames[] = {"soft", "white", "aces", "agx"};
+    static constexpr int kCurves = 4;
     Curve curve = Curve::Soft;
+    float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
+    // The curve as expose.glsl takes it, `far` (0 .. 1) of the way from the light as it is.
+    float shader_curve(float far) const;
     bool operator==(const ExposureTuning&) const = default;
 };
 

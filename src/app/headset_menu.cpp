@@ -770,7 +770,11 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     ImGui::BeginDisabled(e.by_eyes);
     if (choices("Follows", {{"Car", 0}, {"Head", 1}}, by)) e.by_head = by == 1, chosen = true;
     ImGui::EndDisabled();
-    if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
+    if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
+    ImGui::BeginDisabled(e.curve != light::ExposureTuning::Curve::Agx);
+    slider("Punch", "##exposure-punch", e.punch, 0, 2, "%.1f", "AgX's contrast and saturation (0: its own, soft; 1: its Punchy look; more past it)");
+    e.punch = std::round(e.punch * 5) / 5; // (by 0.2, as the shader takes it)
+    ImGui::EndDisabled();
     slider("Strength", "##exposure-strength", e.strength, 0, 1, "%.2f", "How much of the difference it makes up (0: none, the bend alone; 1: every place as bright)");
     slider("Even at", "##exposure-target", e.target, -8, -1, "%.1f", "The light ahead drawn as it is: darker places go brighter, brighter ones darker");
     fit("Exposure");
@@ -783,8 +787,8 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     slider("Window", "##exposure-window", e.window, 5, 90, "%.0f deg", "How far about the way ahead it looks: smaller, the middle alone");
     if (ImGui::Button("As made")) e = {}, chosen = true;
     if (chosen)
-        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s\n", double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds),
-                    e.by_eyes ? "eyes" : e.by_head ? "head" : "car", light::ExposureTuning::kCurveNames[int(e.curve)]);
+        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f\n", double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds),
+                    e.by_eyes ? "eyes" : e.by_head ? "head" : "car", light::ExposureTuning::kCurveNames[int(e.curve)], double(e.punch));
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;
     chosen_.light_levels = current_.light_levels = live.light_levels;
