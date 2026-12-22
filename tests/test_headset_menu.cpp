@@ -135,7 +135,7 @@ TEST(headset_args_keep_tutorial_and_transmission) {
 TEST(headset_args_keep_each_look_option_once) {
     DriveOptions d;
     d.look = *openac::light::Look::preset("enhanced");
-    d.look.exposure = d.look.hard_sun = true;
+    d.look.exposure = d.look.night_exposure = d.look.hard_sun = true;
     d.rain.drawn_shelter = false;
     const std::vector<std::string> once = with_drive({"--xr"}, d, false);
     CHECK(std::count(once.begin(), once.end(), "--exposure") == 1);
@@ -145,7 +145,7 @@ TEST(headset_args_keep_each_look_option_once) {
     DriveOptions back;
     back.rain.drawn_shelter = true;
     read_look(with_drive(once, d, false), back);
-    CHECK(back.look.exposure && !back.look.hard_sun && back.rain.drawn_shelter);
+    CHECK(back.look.exposure && back.look.night_exposure && !back.look.hard_sun && back.rain.drawn_shelter);
 }
 
 // The assists in args.txt: the launcher's (with_player_settings) and the last drive's (with_drive) the same lines, read

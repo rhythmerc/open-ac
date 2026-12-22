@@ -317,8 +317,30 @@ TEST(light_exposure) {
     e.meter(0);
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), -1, 1e-3);
-    // The car's way and the soft curve, unless chosen.
-    CHECK(!t.by_head && !t.by_eyes && t.curve == light::ExposureTuning::Curve::Soft);
+    // By night its own aim and limits; between the two, both by their shares; neither: back to even.
+    t.night = {0.5f, -8, 0.75f, 0.25f, 1, -1};
+    const auto settled = [&](float light, float by_day, float by_night) {
+        e.meter(light);
+        for (int k = 0; k < 200; ++k) e.step(0.1, t, by_day, by_night);
+        return e.stops();
+    };
+    near_to(settled(-7, 0, 1), -0.5, 1e-3);
+    near_to(settled(0, 0, 1), -0.75, 1e-3);
+    near_to(settled(-12, 0, 1), 0.25, 1e-3);
+    near_to(settled(-7, 0.5f, 0.5f), 0.5 * 1.5 - 0.5 * 0.5, 1e-3);
+    near_to(settled(-7, 0, 0), 0, 1e-3);
+    // The curves the same way: the day's fades out alone, goes over to another by way of none, or stays when it is the night's too.
+    using Curve = light::ExposureTuning::Curve;
+    t.curve = Curve::Aces;
+    near_to(t.shader_curve_at(0, true), 5, 1e-5), near_to(t.shader_curve_at(0.75f, true), 4.25, 1e-5), near_to(t.shader_curve_at(1, false), 0, 1e-6);
+    t.night.curve = int(Curve::Soft);
+    near_to(t.shader_curve_at(0.25f, true), 4.5, 1e-5), near_to(t.shader_curve_at(0.75f, true), 0.5, 1e-5), near_to(t.shader_curve_at(1, true), 1, 1e-6);
+    near_to(t.shader_curve_at(0, false), 0, 1e-6), near_to(t.shader_curve_at(0.75f, false), 0.75, 1e-6);
+    t.night.curve = int(Curve::Aces);
+    near_to(t.shader_curve_at(0.5f, true), 5, 1e-5);
+    t = {};
+    // The eyes and the soft curve, unless chosen; by night none.
+    CHECK(!t.by_head && t.by_eyes && t.night.curve == -1 && t.curve == light::ExposureTuning::Curve::Soft);
     // The eyes' picture: one light all over is met as it is; what is ahead counts, its rows from the top.
     const gt3r::render::Vec3 eye{3, 1, -2};
     const gt3r::render::Mat4 seen = gt3r::render::inverse(gt3r::render::perspective(1.5f, 1.0f, 0.05f, 5000.0f) * gt3r::render::look_at(eye, {3, 1, 8}, {0, 1, 0}));
@@ -344,20 +366,19 @@ TEST(light_exposure) {
             }
     // AgX: a middle grey kept at every punch, the dark darker and the contrast more with it; undone the same.
     for (float punch : {0.0f, 1.0f, 2.0f}) {
-        light::ExposureTuning agx;
-        agx.curve = light::ExposureTuning::Curve::Agx, agx.punch = punch;
-        near_to(agx.shader_curve(1), 7 + 10 * double(punch), 1e-5);
-        near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, agx.shader_curve(1)).y, 0.18, 0.003);
+        const float agx = light::ExposureTuning::shader_curve(light::ExposureTuning::Curve::Agx, punch, 1);
+        near_to(agx, 7 + 10 * double(punch), 1e-5);
+        near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, agx).y, 0.18, 0.003);
     }
     near_to(light::unexposed({0.0089f, 0.0089f, 0.0089f}, 1, 17).y, 0.02, 0.0005);
     near_to(light::unexposed({0.5854f, 0.5854f, 0.5854f}, 2, 17).y, 0.5, 0.01);
     near_to(light::unexposed({0.3f, 0.2f, 0.1f}, 0, 0).x, 0.3, 1e-6);
     // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
     light::Look l = light::Look::enhanced();
-    CHECK(!l.exposure && !l.hard_sun && light::Look::vanilla().exposure == false);
-    l.exposure = l.hard_sun = true;
+    CHECK(!l.exposure && !l.night_exposure && !l.hard_sun && light::Look::vanilla().exposure == false);
+    l.exposure = l.night_exposure = l.hard_sun = true;
     l.set_lighting(true);
     CHECK(l.exposure && l.hard_sun);
     l.set_lighting(false);
-    CHECK(!l.exposure && !l.hard_sun);
+    CHECK(!l.exposure && !l.night_exposure && !l.hard_sun);
 }

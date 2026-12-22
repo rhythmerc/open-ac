@@ -107,6 +107,7 @@ public:
         bool wiper_sound = true; // their sound (Drive::wiper_sound)
         bool drawn_shelter = true; // the rain's shelter also from what is drawn (Drive::drawn_shelter)
         float exposure_light = 0, exposure_stops = 0; bool exposure_met = false, exposure_by_eyes = false; // the light the exposure meets, and where it is (Drive::exposure)
+        float night = 0; // the night's share of the light (Drive::night)
         light::LightLevels light_levels; // the ambient light's, the moon's and the night sky's strength (Drive::light_levels; kept by a restart, never saved)
         // The splashes' look by hand, for tuning by eye (Drive::splash_tuning, splash_reach; kept by a restart, never saved).
         render::SplashTuning splash;
@@ -195,6 +196,7 @@ private:
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
+    int exposure_side_ = -1; // the Exposure page's own: 0 the day's, 1 the night's, -1 not chosen yet (as the time is)
     bool vibration_open_ = false, splash_open_ = false, pad_steering_open_ = false, fades_open_ = false;
     int show_ = -1; // the page to open at the next draw (-1: as it is)
     float pad_strength_ = 0.5f; // the stick steering's one slider, as last moved

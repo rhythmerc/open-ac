@@ -140,11 +140,12 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         HeadsetMenu::Live live = HeadsetMenu::everything_shown();
         if (screen.ends_with("-half")) live.space_warp = false, live.half_rate = true;
         if (screen == "debug-fades") live.splash_open = live.pad_steering_open = false, live.fades_open = true;
-        if (screen == "debug-exposure") live.splash_open = live.pad_steering_open = false; // (they would cover it)
+        if (screen.starts_with("debug-exposure")) live.splash_open = live.pad_steering_open = false; // (they would cover it)
+        live.night = screen == "debug-exposure-night" ? 1.0f : 0.0f;
         menu.show(screen.starts_with("debug-display") ? HeadsetMenu::Tab::Display
                   : screen == "debug-wheel"           ? HeadsetMenu::Tab::Wheel
                   : screen == "debug-light"           ? HeadsetMenu::Tab::Light
-                  : screen == "debug-exposure"        ? HeadsetMenu::Tab::Exposure
+                  : screen.starts_with("debug-exposure") ? HeadsetMenu::Tab::Exposure
                                                       : HeadsetMenu::Tab::Drive);
         SDL_SetRenderTarget(r, picture);
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)

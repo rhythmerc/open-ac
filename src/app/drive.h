@@ -296,6 +296,7 @@ public:
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
     const light::Exposure& exposure() const { return exposure_; }
+    float night() const { return night_; } // the night's share of the light, 0 (day) .. 1
     bool exposure_by_eyes() const { return metered_eyes_; } // its light met in the eyes' picture, not the reflection map
     const light::LightLevels& light_levels() const { return light_levels_; }
     void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
@@ -579,10 +580,10 @@ private:
     uint32_t floor_frame_ = 0;
     light::Look look_;
     light::LightLevels light_levels_;
-    // The eyes' exposure (Look::exposure): how much it counts by the day (0: off, or night), the light it meets.
+    // The eyes' exposure (Look::exposure, night_exposure): how much each counts (0: off, or not its time), the light it meets.
     void expose();
     void meter_light(render::ForwardRenderer& fr);
-    float exposure_by_day_ = 0;
+    float exposure_by_day_ = 0, exposure_by_night_ = 0, night_ = 0; // (the night's share of the light)
     light::Exposure exposure_;
     std::vector<gt3r::render::Vec3> meter_texels_;
     int meter_frames_ = 0;

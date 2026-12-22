@@ -1815,35 +1815,38 @@ void Drive::relight() {
         // instead, so a surface it lights shows as in display space: the ambient light going to its decoding as the
         // night comes on, and the moon's light decoded (without the sun's scale; it comes in from 4 degrees down,
         // after the sun's light is gone).
-        const gr::Vec3 shade = weather_ && look_.sky_shade ? light::sky_shade(lt.sky) : gr::Vec3{1, 1, 1}, day = lt.ambient * (light_levels_.ambient * deeper * (1 - night));
-        lt.ambient = gr::Vec3{day.x * shade.x, day.y * shade.y, day.z * shade.z} + decode(lt.ambient) * night;
+        const gr::Vec3 shade = weather_ && look_.sky_shade ? light::sky_shade(lt.sky) : gr::Vec3{1, 1, 1}, day = lt.ambient * ((look_.exposure && weather_ ? light_levels_.ambient_exposed : light_levels_.ambient) * deeper * (1 - night));
+        lt.ambient = gr::Vec3{day.x * shade.x, day.y * shade.y, day.z * shade.z} + decode(lt.ambient) * (night * light_levels_.night_ambient);
         if (moonlit_) lt.sun_color = decode(lt.sun_color);
         else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);
     }
-    exposure_by_day_ = look_.exposure && look_.linear && weather_ ? 1 - night : 0;
+    const bool can_expose = look_.linear && weather_;
+    night_ = night, exposure_by_day_ = can_expose && look_.exposure ? 1 - night : 0, exposure_by_night_ = can_expose && look_.night_exposure ? night : 0;
     sun_unshaded_ = light_.sun_strength, highlight_unshaded_ = light_.highlight;
     clear_light_ = light_;
     shade_sun();
 }
 
 void Drive::expose() {
-    // (By day: the night's own levels are its look, light/day.h; fading out with the day.)
-    light_.exposure = exposure_by_day_ > 0 && exposure_.met() ? std::exp2(exposure_.stops() * exposure_by_day_) : 0.0f;
-    light_.exposure_curve = light_levels_.exposure.shader_curve(exposure_by_day_);
+    // (The night's curve is there with its exposure or without: its lamps bent short of white, the rest as it is.)
+    const bool follows = exposure_by_day_ + exposure_by_night_ > 0;
+    light_.exposure_curve = look_.linear && weather_ ? light_levels_.exposure.shader_curve_at(night_, look_.exposure) : 0.0f;
+    light_.exposure = follows && exposure_.met() ? std::exp2(exposure_.stops()) : light_.exposure_curve > 0 ? 1.0f : 0.0f;
 }
 
 void Drive::meter_light(render::ForwardRenderer& fr) {
-    if (exposure_by_day_ <= 0) return;
+    if (exposure_by_day_ + exposure_by_night_ <= 0) return;
     const light::ExposureTuning& e = light_levels_.exposure;
+    const float black = std::exp2(std::lerp(std::log2(light::kBlack), std::log2(light::kNightBlack), night_));
     const bool ahead_known = gr::length(view_ahead_) > 0.5f, by_eyes = e.by_eyes && ahead_known;
     if (int side = 0; fr.take_meter(meter_texels_, side)) {
         const gr::Vec3 way = (e.by_head || by_eyes) && ahead_known ? view_ahead_ : has_car() ? car_heading() : gr::Vec3{0, 0, 1};
-        exposure_.meter(light::metered(meter_texels_, side, way, e.window)), metered_eyes_ = false;
+        exposure_.meter(light::metered(meter_texels_, side, way, e.window, black)), metered_eyes_ = false;
     }
     if (render::ForwardRenderer::EyeMeter from; fr.take_eye_meter(meter_texels_, from)) {
         for (gr::Vec3& c : meter_texels_) c = light::unexposed(c, from.gain, from.curve);
-        exposure_.meter(light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window)), metered_eyes_ = true;
+        exposure_.meter(light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window, black)), metered_eyes_ = true;
     }
     // (Some ten times a second: the exposure takes a second to follow. The eyes' picture where it can be read (in the headset,
     // with TAA), else the map the way the head looks.)
@@ -2991,7 +2994,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         const float open = light::open_road(rain_drops_, car_position(), car_heading());
         road_open_ += (open - road_open_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.25));
     }
-    if (const bool first = exposure_.met() && !exposure_said_; exposure_.step(seconds, light_levels_.exposure), first) {
+    if (const bool first = exposure_.met() && !exposure_said_; exposure_.step(seconds, light_levels_.exposure, exposure_by_day_, exposure_by_night_), first) {
         exposure_said_ = true;
         std::printf("exposure: the light %s %.2f (a logarithm, base 2), %+.2f stops\n", metered_eyes_ ? "the eyes see" : "ahead", double(exposure_.light()), double(exposure_.stops()));
     }

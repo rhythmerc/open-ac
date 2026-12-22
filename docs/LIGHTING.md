@@ -135,9 +135,10 @@ each off under Vanilla (the debug panel's Light tab), all from the weather's own
 ## Exposure
 
 Two switches by hand, in neither preset until judged in the headset; in linear light, by day (both fade out as night comes on,
-whose levels are its own look), the debug panel's Exposure tab.
+whose levels are its own look, unless asked for: "By night" below), the debug panel's Exposure tab.
 
-- **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`): the eyes' picture drawn brighter where the world
+- **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`; what it meets the light in is a choice: `eyes` below is
+  the default since 2026-12-22, judged best in the headset; this is `car`'s): the eyes' picture drawn brighter where the world
   ahead is dark (a forest, under a roof, an overcast) and a little darker where it is bright. The light is met in the
   reflection map, which has the world about the car without the car itself: a dark cabin does not count, so the road
   outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the car
@@ -162,6 +163,14 @@ whose levels are its own look), the debug panel's Exposure tab.
   contrast and saturation, 0 its own, 1 the "Punchy" look known with it. How fast the shown light goes with the light (1: as it
   is, as the first two below 0.6), at a middle grey and in the dark (0.05): ACES 1.32 and 1.62; AgX 0.85 and 1.24 at punch 0,
   0.95 and 1.43 at 1, 1.04 and 1.60 at 2.
+- **The ambient light with it** (the tab's Ambient): 0.5 of the weather's by day while the exposure follows, 0.15 without ("Levels
+  by hand"): what a lighter shade adds, the exposure takes back.
+- **By night** (the tab's Night): its own. `--night-exposure on | off` follows the light, `--night-exposure-tuning
+  <strength>,<even at>,<darkest>,<lightest>,<seconds>` (0.25,-10.5,1,0.5,2.5): the night's levels are its look, so an unlit circuit
+  from the seat is even (the eyes meet -10.5 there, the headlamps on; a forest -12.8, a street lit by lamps -5 to -2), a lit place
+  drawn up to a stop darker, nothing over half a stop brighter, and slower than by day for the lamps going by. `--night-curve off |
+  soft | white | aces | agx`, with it or without: none by default, so what a lamp lights past white is cut off as ever. At dusk
+  the day's fades into the night's (two curves not the same each by way of none).
 - **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
 
 `--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen
@@ -191,6 +200,7 @@ headlamps, steady reflections, lamps on cars, cabin bounce, the moonlit sky, the
 | Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
 | Cabin bounce | `--cabin-bounce on \| off` | The sun's light thrown back into the cars' cabins by the road about them, in linear light ("Cabins" below). |
 | Exposure | `--exposure on \| off` | The eyes' exposure follows the light of the world ahead ("Exposure" above). In neither preset yet. |
+| Exposure by night | `--night-exposure on \| off` | The same by night, by its own aim and limits ("Exposure"). In neither preset. |
 | Hard sun | `--hard-sun on \| off` | A harder sun against a deeper shade ("Exposure"). In neither preset yet. |
 | Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |
 
@@ -797,9 +807,11 @@ Cost: the shader has what it had
 
 ## Levels by hand (`light::LightLevels`)
 
-Five levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:
+Six levels are for the eye to settle, in the headset, by the debug panel's Light › Levels, the first two in its Exposure tab:
 
-- **Ambient** (`--linear-ambient`, 0.15): the weather's ambient light by day, in linear light.
+- **Ambient** (`--linear-ambient`, 0.15; 0.5 while the exposure follows, the option setting both): the weather's ambient light by day,
+  in linear light.
+- **Night ambient** (`--night-ambient`, 1): times the night's own ambient light, in linear light, as Ambient does not reach it.
 - **Moonlight** (`--moonlight`, 1): times the moon's light on the scene and the clouds, not its disc, nor the night's own ambient
   light.
 - **Night sky** (`--night-sky`, 1): times the night sky's own brightness, in linear light (`light::scale_night_sky`): the sky, its

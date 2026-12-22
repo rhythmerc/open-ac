@@ -181,9 +181,12 @@
 //            [--exposure on | off] [--hard-sun on | off] the eyes' exposure follows the light ahead; a harder sun, a deeper
 //                                                       shade (docs/LIGHTING.md "Exposure"); [--exposure-tuning <strength>,
 //                                                       <even at>,<darkest>,<lightest>,<window>,<seconds>]
-//            [--exposure-by car | head | eyes]           met about the car, the way it points (the default) or the head looks;
-//                                                        or in what the eyes see, the cabin too
-//            [--exposure-curve soft | white | aces]      how the brightest is bent short of white
+//            [--exposure-by car | head | eyes]           met about the car, the way it points or the head looks; or in what
+//                                                        the eyes see, the cabin too (the default)
+//            [--exposure-curve soft | white | aces | agx] [--exposure-punch <0..2>] how the brightest is bent short of white
+//            [--night-exposure on | off] [--night-exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<seconds>]
+//            [--night-curve off | soft | white | aces | agx] the same by night, each its own
+//            [--night-ambient <x>]                       the night's own ambient light times this
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
 //            [--linear-ambient <0..1>] [--moonlight <x>] [--night-sky <x>] [--stars <x>] [--moon-glow <x>] levels by hand: the weather's ambient light by day in
@@ -846,6 +849,11 @@ int main(int argc, char** argv) {
         else if (a == "--moonlit-sky" && i + 1 < argc) scene.look.moonlit_sky = std::string(argv[++i]) == "on";
         else if (a == "--exposure" && i + 1 < argc) scene.look.exposure = std::string(argv[++i]) == "on";
         else if (a == "--hard-sun" && i + 1 < argc) scene.look.hard_sun = std::string(argv[++i]) == "on";
+        else if (a == "--night-exposure" && i + 1 < argc) scene.look.night_exposure = std::string(argv[++i]) == "on";
+        else if (a == "--night-exposure-tuning" && i + 1 < argc) { // strength,target,darkest,lightest,seconds (light::ExposureTuning::Night)
+            openac::light::ExposureTuning::Night& e = scene.light_levels.exposure.night;
+            std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &e.strength, &e.target, &e.darkest, &e.lightest, &e.seconds);
+        }
         else if (a == "--exposure-tuning" && i + 1 < argc) { // strength,target,darkest,lightest,window,seconds (light::ExposureTuning)
             openac::light::ExposureTuning& e = scene.light_levels.exposure;
             std::sscanf(argv[++i], "%f,%f,%f,%f,%f,%f", &e.strength, &e.target, &e.darkest, &e.lightest, &e.window, &e.seconds);
@@ -854,16 +862,19 @@ int main(int argc, char** argv) {
             const std::string by = argv[++i];
             scene.light_levels.exposure.by_head = by == "head", scene.light_levels.exposure.by_eyes = by == "eyes";
         }
-        else if (a == "--exposure-curve" && i + 1 < argc) {
+        else if ((a == "--exposure-curve" || a == "--night-curve") && i + 1 < argc) {
             const std::string name = argv[++i];
+            const bool by_night = a == "--night-curve";
             using Tuning = openac::light::ExposureTuning;
             int k = 0;
             while (k < Tuning::kCurves && name != Tuning::kCurveNames[k]) ++k;
-            if (k < Tuning::kCurves) scene.light_levels.exposure.curve = Tuning::Curve(k);
-            else std::fprintf(stderr, "--exposure-curve %s: soft, white, aces or agx\n", name.c_str());
+            if (by_night && (k < Tuning::kCurves || name == "off")) scene.light_levels.exposure.night.curve = k < Tuning::kCurves ? k : -1;
+            else if (k < Tuning::kCurves) scene.light_levels.exposure.curve = Tuning::Curve(k);
+            else std::fprintf(stderr, "%s %s: %ssoft, white, aces or agx\n", a.c_str(), name.c_str(), by_night ? "off, " : "");
         }
         else if (a == "--exposure-punch" && i + 1 < argc) scene.light_levels.exposure.punch = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
-        else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
+        else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = scene.light_levels.ambient_exposed = std::max(float(std::atof(argv[++i])), 0.0f);
+        else if (a == "--night-ambient" && i + 1 < argc) scene.light_levels.night_ambient = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--stars" && i + 1 < argc) scene.light_levels.stars = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moon-glow" && i + 1 < argc) scene.light_levels.moon_glow = std::max(float(std::atof(argv[++i])), 0.0f);

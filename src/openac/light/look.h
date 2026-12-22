@@ -58,6 +58,7 @@ struct Look {
     // the day's sun harder against a deeper shade (kHardSun, kHardShade). In linear light alone, by day. Neither
     // Enhanced's: by hand, until judged in the headset.
     bool exposure = false, hard_sun = false;
+    bool night_exposure = false; // the same by night, by its own aim and limits (ExposureTuning::Night)
     static constexpr float kHardSun = 2.1f / 1.56f, kHardShade = 2.0f / 3;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
     // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
@@ -85,7 +86,7 @@ struct Look {
         cabin_bounce = p.cabin_bounce;
         moonlit_sky = p.moonlit_sky, sun_glare = p.sun_glare, sun_haze = p.sun_haze, sky_shade = p.sky_shade;
         simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade;
-        if (!on) exposure = hard_sun = false; // (Enhanced has neither, and leaves them as they are)
+        if (!on) exposure = night_exposure = hard_sun = false; // (Enhanced has neither, and leaves them as they are)
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
@@ -128,6 +129,8 @@ struct Look {
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
+    float ambient_exposed = 0.5f; // the ambient light's while the exposure follows by day: it takes back what a lighter shade adds
+    float night_ambient = 1;      // the night's own ambient light times this
     ExposureTuning exposure; // how the exposure follows the light (--exposure-tuning; with Look::exposure)
     bool operator==(const LightLevels&) const = default;
 };

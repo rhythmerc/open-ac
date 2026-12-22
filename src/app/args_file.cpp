@@ -64,6 +64,7 @@ void add_look(Lines& out, const light::Look& look, const std::optional<light::Ra
         add("--cloud-shade", look.cloud_shade ? "on" : "off");
         add("--exposure", look.exposure ? "on" : "off");
         add("--hard-sun", look.hard_sun ? "on" : "off");
+        add("--night-exposure", look.night_exposure ? "on" : "off");
         add("--car-wet", look.car_wet ? "on" : "off");
     }
     if (forced) {
@@ -119,7 +120,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--drawn-shelter", "--wipers", "--wiper-sound",
+                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--night-exposure", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--drawn-shelter", "--wipers", "--wiper-sound",
                     "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -212,6 +213,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--cloud-shade"); !c.empty()) d.look.cloud_shade = c == "on";
     if (const std::string c = value_of("--exposure"); !c.empty()) d.look.exposure = c == "on";
     if (const std::string c = value_of("--hard-sun"); !c.empty()) d.look.hard_sun = c == "on";
+    if (const std::string c = value_of("--night-exposure"); !c.empty()) d.look.night_exposure = c == "on";
     if (const std::string c = value_of("--car-lamp-glints"); !c.empty()) d.look.car_glints = c == "on";
     if (const std::string c = value_of("--car-wet"); !c.empty()) d.look.car_wet = c == "on";
     if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;

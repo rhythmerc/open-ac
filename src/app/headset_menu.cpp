@@ -706,11 +706,6 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     {
         // The levels as chosen go to the log too, as the options that give them.
         bool chosen = false;
-        ImGui::BeginDisabled(!live.look.linear);
-        labeled("Ambient", [&] { ImGui::SliderFloat("##ambient", &live.light_levels.ambient, 0.05f, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
-        chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("The light in the shade by day, of the weather's (0.15 as made; in linear light). The night's is its own");
         float moon = live.light_levels.moon * 100;
         labeled("Moonlight", [&] {
             if (ImGui::SliderFloat("##moonlight", &moon, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon = moon / 100;
@@ -736,7 +731,7 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100%% as made; with Moonlit sky)");
         if (chosen)
-            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
+            std::printf("light levels: --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.moon),
                         double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow));
     }
     fit("Levels");
@@ -753,46 +748,82 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("%s", tip);
     };
+    // The day's or the night's, each its own curve, aim and limits; what both share in the other column.
+    if (exposure_side_ < 0) exposure_side_ = live.night > 0.5f ? 1 : 0;
     c.begin("exposure");
-    ImGui::TextDisabled("Exposure");
+    choices("For", {{"Day", 0}, {"Night", 1}}, exposure_side_);
+    ImGui::SetItemTooltip("Whose settings these are; dusk goes from the one to the other");
+    const bool night = exposure_side_ == 1;
+    light::ExposureTuning::Night& n = e.night;
     ImGui::BeginDisabled(!live.look.linear);
-    ImGui::Checkbox("Follow the light", &live.look.exposure);
-    ImGui::SetItemTooltip("The picture brighter where the world ahead is dark, the bright sky bent short of white (in linear light, by day)");
-    ImGui::Checkbox("Hard sun", &live.look.hard_sun);
-    ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
+    ImGui::Checkbox("Follow the light", night ? &live.look.night_exposure : &live.look.exposure);
+    ImGui::SetItemTooltip("%s", night ? "The picture darker in lit places, a little brighter where nothing is lit (in linear light)"
+                                      : "The picture brighter where the world ahead is dark, the bright sky bent short of white (in linear light)");
     ImGui::EndDisabled();
-    if (live.look.exposure && live.exposure_met) ImGui::Text("%s %.1f, exposure %+.2f stops", live.exposure_by_eyes ? "Eyes see" : "Light ahead", double(live.exposure_light), double(live.exposure_stops));
+    const bool follows = live.night > 0.5f ? live.look.night_exposure : live.look.exposure;
+    if (follows && live.exposure_met) ImGui::Text("%s %.1f, exposure %+.2f stops", live.exposure_by_eyes ? "Eyes see" : "Light ahead", double(live.exposure_light), double(live.exposure_stops));
     else ImGui::TextDisabled("Not following");
-    int by = e.by_head ? 1 : 0, curve = int(e.curve);
-    int from = e.by_eyes ? 1 : 0;
+    if (night) {
+        if (choices("Curve", {{"Off", -1}, {"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, n.curve)) chosen = true;
+        ImGui::SetItemTooltip("With Follow or without. White held does nothing unless the picture is brightened");
+    } else {
+        int curve = int(e.curve);
+        if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
+    }
+    ImGui::BeginDisabled(night ? n.curve != int(light::ExposureTuning::Curve::Agx) : e.curve != light::ExposureTuning::Curve::Agx);
+    slider("Punch", "##exposure-punch", e.punch, 0, 2, "%.1f", "AgX's contrast and saturation, day and night (0: its own, soft; 1: its Punchy look; more past it)");
+    e.punch = std::round(e.punch * 5) / 5; // (by 0.2, as the shader takes it)
+    ImGui::EndDisabled();
+    slider("Strength", "##exposure-strength", night ? n.strength : e.strength, 0, 1, "%.2f", "How much of the difference it makes up (0: none, the bend alone; 1: every place as bright)");
+    slider("Even at", "##exposure-target", night ? n.target : e.target, night ? -13.0f : -8.0f, night ? -3.0f : -1.0f, "%.1f", "The light drawn as it is: darker places go brighter, brighter ones darker");
+    slider("Brightest", "##exposure-lightest", night ? n.lightest : e.lightest, 0, 3, "+%.2f stops", "The most it brightens (+1: twice the light)");
+    slider("Darkest", "##exposure-darkest", night ? n.darkest : e.darkest, 0, 3, "-%.2f stops", "The most it darkens");
+    slider("Takes", "##exposure-seconds", night ? n.seconds : e.seconds, 0.1f, 5, "%.1f s", "How long it takes to follow (half that into the light)");
+    fit("Exposure");
+    ImGui::EndChild();
+    c.begin("exposure-both");
+    ImGui::TextDisabled("Day and night");
+    int by = e.by_head ? 1 : 0, from = e.by_eyes ? 1 : 0;
     if (choices("Meters", {{"Map", 0}, {"Eyes", 1}}, from)) e.by_eyes = from == 1, chosen = true;
     ImGui::SetItemTooltip("Eyes: what is seen, the cabin too, about the way the head looks (needs TAA, else the map)");
     ImGui::BeginDisabled(e.by_eyes);
     if (choices("Follows", {{"Car", 0}, {"Head", 1}}, by)) e.by_head = by == 1, chosen = true;
     ImGui::EndDisabled();
-    if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
-    ImGui::BeginDisabled(e.curve != light::ExposureTuning::Curve::Agx);
-    slider("Punch", "##exposure-punch", e.punch, 0, 2, "%.1f", "AgX's contrast and saturation (0: its own, soft; 1: its Punchy look; more past it)");
-    e.punch = std::round(e.punch * 5) / 5; // (by 0.2, as the shader takes it)
-    ImGui::EndDisabled();
-    slider("Strength", "##exposure-strength", e.strength, 0, 1, "%.2f", "How much of the difference it makes up (0: none, the bend alone; 1: every place as bright)");
-    slider("Even at", "##exposure-target", e.target, -8, -1, "%.1f", "The light ahead drawn as it is: darker places go brighter, brighter ones darker");
-    fit("Exposure");
-    ImGui::EndChild();
-    c.begin("exposure-limits");
-    ImGui::TextDisabled("Limits");
-    slider("Brightest", "##exposure-lightest", e.lightest, 0, 3, "+%.2f stops", "The most it brightens (+1: twice the light)");
-    slider("Darkest", "##exposure-darkest", e.darkest, 0, 3, "-%.2f stops", "The most it darkens");
-    slider("Takes", "##exposure-seconds", e.seconds, 0.1f, 5, "%.1f s", "How long it takes to follow (half that into the light)");
     slider("Window", "##exposure-window", e.window, 5, 90, "%.0f deg", "How far about the way ahead it looks: smaller, the middle alone");
-    if (ImGui::Button("As made")) e = {}, chosen = true;
+    ImGui::BeginDisabled(!live.look.linear);
+    ImGui::Checkbox("Hard sun", &live.look.hard_sun);
+    ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
+    ImGui::EndDisabled();
+    // The shade's light (light::LightLevels), here beside what follows it: the day's one while the exposure follows, another without.
+    bool ambient_chosen = false;
+    float& ambient = live.look.exposure ? live.light_levels.ambient_exposed : live.light_levels.ambient;
+    ImGui::BeginDisabled(!live.look.linear);
+    labeled("Ambient", [&] { ImGui::SliderFloat("##ambient", &ambient, 0.05f, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ambient_chosen |= ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::SetItemTooltip("The light in the shade by day, of the weather's (as made 0.50 while the exposure follows, 0.15 without: each its own)");
+    float night_ambient = live.light_levels.night_ambient * 100;
+    labeled("Night ambient", [&] {
+        if (ImGui::SliderFloat("##night-ambient", &night_ambient, 0, 400, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.night_ambient = night_ambient / 100;
+    });
+    ambient_chosen |= ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::SetItemTooltip("The night's own light where neither the moon nor a lamp reaches (100%% as made)");
+    ImGui::EndDisabled();
+    if (ambient_chosen) std::printf("light levels: --linear-ambient %.2f --night-ambient %.2f\n", double(ambient), double(live.light_levels.night_ambient));
+    if (ImGui::Button("As made")) {
+        const light::LightLevels made;
+        e = {}, chosen = true;
+        live.light_levels.ambient = made.ambient, live.light_levels.ambient_exposed = made.ambient_exposed, live.light_levels.night_ambient = made.night_ambient;
+    }
+    ImGui::SetItemTooltip("Every value here back, the day's and the night's; not the two Follows nor Hard sun");
     if (chosen)
-        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f\n", double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds),
-                    e.by_eyes ? "eyes" : e.by_head ? "head" : "car", light::ExposureTuning::kCurveNames[int(e.curve)], double(e.punch));
+        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
+                    double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds), e.by_eyes ? "eyes" : e.by_head ? "head" : "car",
+                    light::ExposureTuning::kCurveNames[int(e.curve)], double(e.punch), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
+                    n.curve < 0 ? "off" : light::ExposureTuning::kCurveNames[n.curve]);
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;
     chosen_.light_levels = current_.light_levels = live.light_levels;
-    fit("Limits");
+    fit("Day and night");
     ImGui::EndChild();
 }
 

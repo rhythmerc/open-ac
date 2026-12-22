@@ -7,7 +7,7 @@ namespace openac::light {
 
 namespace gr = gt3r::render;
 
-float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahead, float window) {
+float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahead, float window, float black) {
     if (side <= 0 || texels.size() < size_t(6 * side * side)) return 0;
     const gr::Vec3 to = gr::normalize(ahead);
     const float reach = std::max(window, 1.0f) * 3.14159265f / 180;
@@ -27,13 +27,13 @@ float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahe
                 const gr::Vec3& c = texels[size_t((f * side + y) * side + x)];
                 const float light = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
                 // (The very dark and what is past white held: a black tunnel mouth or the sun alone does not decide.)
-                sum += w * std::log2(std::clamp(light, 0.0005f, 1.0f)), weights += w;
+                sum += w * std::log2(std::clamp(light, black, 1.0f)), weights += w;
             }
     return weights > 0 ? float(sum / weights) : 0;
 }
 
 float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4& world_from_clip, const gr::Vec3& eye, const gr::Vec3& ahead,
-                  float window) {
+                  float window, float black) {
     if (side <= 0 || texels.size() < size_t(side * side)) return 0;
     const gr::Vec3 to = gr::normalize(ahead);
     const float reach = std::max(window, 1.0f) * 3.14159265f / 180;
@@ -47,14 +47,22 @@ float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4&
             const float along = std::clamp(gr::dot(d, to), -1.0f, 1.0f), away = std::acos(along) / reach;
             const double weight = std::exp(-double(away) * away) * std::pow(std::max(along, 0.0f), 3.0f); // (times the texel's solid angle)
             const gr::Vec3& c = texels[size_t(y * side + x)];
-            sum += weight * std::log2(std::clamp(0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z, 0.0005f, 1.0f)), weights += weight;
+            sum += weight * std::log2(std::clamp(0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z, black, 1.0f)), weights += weight;
         }
     return weights > 0 ? float(sum / weights) : 0;
 }
 
-float ExposureTuning::shader_curve(float far) const {
+float ExposureTuning::shader_curve(Curve curve, float punch, float far) {
     const int steps = curve == Curve::Agx ? int(std::lround(std::clamp(punch, 0.0f, 2.0f) * 5)) : 0;
     return far + 2 * float(int(curve) + steps);
+}
+
+float ExposureTuning::shader_curve_at(float at_night, bool by_day) const {
+    if (night.curve < 0) return by_day ? shader_curve(curve, punch, 1 - at_night) : 0.0f;
+    const Curve dark = Curve(night.curve);
+    if (!by_day) return shader_curve(dark, punch, at_night);
+    if (dark == curve) return shader_curve(curve, punch, 1);
+    return at_night < 0.5f ? shader_curve(curve, punch, 1 - 2 * at_night) : shader_curve(dark, punch, 2 * at_night - 1);
 }
 
 gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
@@ -90,15 +98,17 @@ gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
     return shown * (hi / at / gain);
 }
 
-void Exposure::step(double seconds, const ExposureTuning& tuning) {
+void Exposure::step(double seconds, const ExposureTuning& tuning, float by_day, float by_night) {
     if (!met_) return;
-    const float to = std::clamp((tuning.target - light_) * tuning.strength, -tuning.darkest, tuning.lightest);
+    const ExposureTuning::Night& n = tuning.night;
+    const float to = by_day * std::clamp((tuning.target - light_) * tuning.strength, -tuning.darkest, tuning.lightest) +
+                     by_night * std::clamp((n.target - light_) * n.strength, -n.darkest, n.lightest);
     if (!begun_) {
         stops_ = to, begun_ = true;
         return;
     }
     // (As an eye: quicker to the light than to the dark.)
-    const double time = std::max(double(tuning.seconds), 0.01) * (to < stops_ ? 0.5 : 1.0);
+    const double time = std::max(double(by_night > by_day ? n.seconds : tuning.seconds), 0.01) * (to < stops_ ? 0.5 : 1.0);
     stops_ += (to - stops_) * float(1 - std::exp(-std::max(seconds, 0.0) / time));
 }
 
