@@ -796,7 +796,7 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     slider("ACES hue", "##exposure-hue", hue, 0, 100, "%.0f%%", "How far a bright colour keeps its own hue under ACES (0: as ACES has it, reds going orange; 100: all of it)");
     e.hue = hue / 100;
     float shade = e.shade * 100;
-    slider("ACES shade", "##exposure-shade", shade, 0, 100, "%.0f%%", "How far ACES lets its darkest up where the light ahead is dark, a forest or a shaded hill (0: never, they go to black; a sunlit circuit is the same either way)");
+    slider("ACES shade", "##exposure-shade", shade, 0, 100, "%.0f%%", "How far ACES lets its darkest up where the light ahead is dark, a forest or a shaded hill (0: never, they go to black)");
     e.shade = shade / 100;
     ImGui::BeginDisabled(!live.look.linear);
     ImGui::Checkbox("Hard sun", &live.look.hard_sun);

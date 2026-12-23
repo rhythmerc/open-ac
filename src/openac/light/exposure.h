@@ -13,7 +13,7 @@ namespace openac::light {
 
 struct ExposureTuning {
     float strength = 0.5f;           // the share of the way to `target` it goes (0: none; 1: every place as bright)
-    float target = -3.3f;            // the light ahead drawn as it is: the base-2 logarithm of its mean (1: the display's white)
+    float target = -1.8f;            // the light ahead drawn as it is: the base-2 logarithm of its mean (1: the display's white)
     float darkest = 1, lightest = 1.75f; // the most stops down and up
     float window = 25;               // the window's reach about the way ahead, degrees (its weight a third there)
     float seconds = 1.2f;            // about how long it takes to follow (two thirds of the way); half that to a brighter place
@@ -29,7 +29,7 @@ struct ExposureTuning {
     float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
     float hue = 0.8f; // ACES's, by day and night: how far a bright colour keeps its hue (0: as ACES has it, reds going orange; 1: all of it)
     // How far ACES's toe, which takes the dark to black, is let up where the light ahead is dark (0: never; 1: whole from
-    // kShaded stops brighter): a forest's or a shaded hill's dark is seen into, a sunlit circuit is as ACES has it.
+    // kShaded stops brighter): a forest's or a shaded hill's dark is seen into, a sunlit circuit's in part.
     float shade = 1;
     static constexpr float kShaded = 0.8f;
     float toe_let_up(float stops) const; // 0 .. 1, at an exposure

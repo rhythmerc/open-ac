@@ -151,7 +151,8 @@ them is the player's Tonemapping.
   TAA (the runtime's own picture cannot be read); without, the map is met the way the head looks. The
   map's 16 x 16 level is read back every sixth frame or so (a copy of 12 KB, a frame or two late), the mean of its logarithm
   taken, and the exposure follows over a second or so, twice as quickly into the light. It makes up half the
-  difference from a sunlit circuit's light, from 1 stop down to 1.75 up.
+  difference from `target`, -1.8 (the user's choice in the headset, 2026-12-22; -3.3, a sunlit circuit's own light, before), from 1
+  stop down to 1.75 up: a sunlit circuit is drawn some 0.5 to 1 stop brighter than its light.
 - With it the brightest is bent short of white (`shaders/expose.glsl`: from 0.6 up, white at 4), so the sky keeps its blue
   and its clouds when the rest is brightened. Applied as each surface is written, in the eyes' pass alone: the mirrors' and the
   reflection map's pictures are kept as lit. The HUD and the panels are not touched.
@@ -179,8 +180,9 @@ them is the player's Tonemapping.
   exposure brightens. Other curves not the same by day and night go each by way of none.
 - **ACES's shade** (`--aces-shade <0..1>`, 1; the tab's ACES shade; by day): ACES's toe takes what is under some 5% of the display's light
   to a third of it or less, which in a wood or on a shaded hill is most of the picture. It is let up as the exposure goes up
-  (`ExposureTuning::toe_let_up`: none where the light ahead is even or bright, whole from 0.8 stops brighter): two of the curve's own
-  constants raised (0.0246 to 0.149, 0.238 to 0.420), a middle grey staying. Trento-Bondone at 9:00 from the Audi
+  (`ExposureTuning::toe_let_up`: none where the light ahead is even or bright, whole from 0.8 stops brighter; since the target went to
+  -1.8, a sunlit circuit's in part too): two of the curve's own
+  constants raised (0.0246 to 0.149, 0.238 to 0.420), a middle grey staying. With the target at -3.3, Trento-Bondone at 9:00 from the Audi
   quattro's seat, of the picture below 16 of 255: 56% to 27% in the wood by the top (19% with Neutral), 45 to 23, 51 to 36 at the
   start, 47 to 44 where the way ahead is open sky; Magione by noon as before.
 - **ACES's hue** (`--aces-hue <0..1>`, 0.8; the tab's ACES hue; by day and night): ACES (1.x; Hill's fit) bends each channel alone, its
