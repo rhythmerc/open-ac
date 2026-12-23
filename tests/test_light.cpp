@@ -338,22 +338,20 @@ TEST(light_exposure) {
     near_to(t.shader_curve_at(0, false), 0, 1e-6), near_to(t.shader_curve_at(0.75f, false), 0.75, 1e-6);
     t.night.curve = Curve::Aces;
     near_to(t.shader_curve_at(0.5f, true), 5, 1e-5);
-    // The shader has those the time can bring, none it cannot.
-    CHECK(t.curves_at(0, true, false) == 4 && t.curves_at(0, false, false) == 0 && t.curves_at(1, true, true) == 4);
+    // The shader has the day's and the night's from the start, whatever the time: none made as dusk comes.
     t.night.curve = Curve::Agx;
-    CHECK(t.curves_at(0, true, true) == 4 && t.curves_at(0.5f, true, true) == 12 && t.curves_at(1, true, true) == 8);
+    CHECK(t.curves_needed() == 12);
     t.night.curve = Curve::None;
-    CHECK(t.curves_at(1, true, true) == 16 && t.curves_at(1, true, false) == 0);
+    CHECK(t.curves_needed() == 4);
     t = {};
     // The reflection map the way the head looks, and the player's Tonemapping's curves unless chosen: Filmic's ACES, its toe gone as the night comes; Neutral's
-    // white held, no shader's work in a whole night that brightens nothing.
+    // white held.
     CHECK(t.by_head && !t.by_eyes && t.night.curve == Curve::Set && t.curve == Curve::Set);
     const light::ExposureTuning film = t.toned(true), neutral = t.toned(false);
     CHECK(film.curve == Curve::Aces && film.night.curve == Curve::AcesNight && neutral.curve == Curve::White && neutral.night.curve == Curve::White);
     near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
     near_to(film.shader_curve_at(0, false), 0, 1e-6), near_to(film.shader_curve_at(0.5f, false), -1.5, 1e-6);
-    CHECK(film.curves_at(0, true, false) == 4 && film.curves_at(0.5f, true, false) == 36 && film.curves_at(1, true, false) == 36);
-    CHECK(neutral.curves_at(0.5f, true, false) == 2 && neutral.curves_at(1, true, false) == 0 && neutral.curves_at(1, true, true) == 2);
+    CHECK(t.curves_needed() == (2 | 4 | 32)); // (the player's other choice too: at once in a drive)
     light::ExposureTuning by_hand;
     by_hand.night.curve = Curve::None, by_hand.curve = Curve::Agx;
     CHECK(by_hand.toned(true) == by_hand);

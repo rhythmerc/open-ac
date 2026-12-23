@@ -299,7 +299,7 @@ public:
     float night() const { return night_; } // the night's share of the light, 0 (day) .. 1
     bool exposure_by_eyes() const { return metered_eyes_; } // its light met in the eyes' picture, not the reflection map
     const light::LightLevels& light_levels() const { return light_levels_; }
-    void set_light_levels(const light::LightLevels& l) { light_levels_ = l, curves_ = 0, relight(); }
+    void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
     bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     const render::CloudSky& cloud_sky() const { return cloud_sky_; } // the procedural clouds' (render/clouds.h)
@@ -583,7 +583,6 @@ private:
     // The eyes' exposure (Look::exposure, night_exposure): how much each counts (0: off, or not its time), the light it meets.
     void expose();
     void meter_light(render::ForwardRenderer& fr);
-    int curves_ = 0; // the curves the shaders have (ExposureTuning::curves_at): one more as dusk brings it, none taken out by the time alone
     float exposure_by_day_ = 0, exposure_by_night_ = 0, night_ = 0; // (the night's share of the light)
     light::Exposure exposure_;
     std::vector<gt3r::render::Vec3> meter_texels_;

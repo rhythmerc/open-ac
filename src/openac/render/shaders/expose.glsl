@@ -15,8 +15,8 @@
 // and the third between them where it was. The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
 // going pale).
 //
-// kCurves: which of them this drive can need (render::ShaderSwitches::curves), the others' code left out: 1 << which each, 16
-// the gain alone, 32 ACES without its toe (with 4); 0: none, the light as it is.
+// kCurves: which of them this drive can need (render::ShaderSwitches::curves), the others' code left out: 1 << which each,
+// 32 ACES without its toe (with 4); 0: none, the light as it is.
 layout(constant_id = 5) const int kCurves = 63;
 mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, mediump float hue) {
     if (kCurves == 0 || gain <= 0.0) return c;
