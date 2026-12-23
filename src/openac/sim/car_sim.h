@@ -106,6 +106,7 @@ public:
     bool abs_working() const { return abs_.on; }
     bool traction_control_working() const { return tc_.on; }
     // The ABS letting a wheel's brake go this step (feel/drivetrain.h: the ABS's pulse).
+    double top_rpm() const { return top_rpm_; } // the limiter, or where the torque has all but died before it
     bool abs_releasing() const { return abs_.on && (abs_.pass[0] < 1 || abs_.pass[1] < 1 || abs_.pass[2] < 1 || abs_.pass[3] < 1); }
 
     // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the

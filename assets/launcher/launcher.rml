@@ -601,6 +601,8 @@
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_shifts"/><input type="range" min="0" max="100" step="5" data-value="s_shifts"/></div><p class="value">{{s_shifts == 0 ? 'Off' : s_shifts + '%'}}</p></div>
 				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_abs_cue"/><input type="range" min="0" max="100" step="5" data-value="s_abs_cue"/></div><p class="value">{{s_abs_cue == 0 ? 'Off' : s_abs_cue + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Rev limiter</p><p class="about">A stutter in the throttle hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_rev_cue"/><input type="range" min="0" max="100" step="5" data-value="s_rev_cue"/></div><p class="value">{{s_rev_cue == 0 ? 'Off' : s_rev_cue + '%'}}</p></div>
 			</div>
 			<div class="haptics" data-if="s_feel == 'stick'">
 				<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
@@ -613,6 +615,8 @@
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_shifts"/><input type="range" min="0" max="100" step="5" data-value="s_stick_shifts"/></div><p class="value">{{s_stick_shifts == 0 ? 'Off' : s_stick_shifts + '%'}}</p></div>
 				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_abs_cue"/><input type="range" min="0" max="100" step="5" data-value="s_stick_abs_cue"/></div><p class="value">{{s_stick_abs_cue == 0 ? 'Off' : s_stick_abs_cue + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Rev limiter</p><p class="about">A stutter in the throttle hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_rev_cue"/><input type="range" min="0" max="100" step="5" data-value="s_stick_rev_cue"/></div><p class="value">{{s_stick_rev_cue == 0 ? 'Off' : s_stick_rev_cue + '%'}}</p></div>
 			</div>
 		</div>
 		<div class="set-tab general" data-if="set_tab == 'general'">

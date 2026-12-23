@@ -389,6 +389,34 @@ TEST(feel_abs_pulse) {
     CHECK(p.update(1, 0.028, false, s) < s.strength * s.most / 2); // (off: fading, not rising)
 }
 
+// The rev limiter's stutter: at once within 50 rpm of the engine's top with the throttle open, held across the engine's
+// bounce, gone a tenth of a second or so after; none under it, off the throttle, off, or with no top known.
+TEST(feel_rev_limit) {
+    feel::RevLimit r;
+    feel::RevLimitSettings s;
+    const float full = s.strength * s.most;
+    CHECK(r.update(6700, 6800, 1, 0.028, true, s) == 0);
+    CHECK(r.update(6760, 6800, 0, 0.028, true, s) == 0);
+    CHECK(std::fabs(r.update(6760, 6800, 1, 0.028, true, s) - full) < 1e-6f);
+    CHECK(std::fabs(r.update(6600, 6800, 1, 0.028, true, s) - full) < 1e-6f); // (bouncing off it)
+    const float fading = r.update(6000, 6800, 1, 0.057, true, s);
+    CHECK(fading > 0 && fading < full);
+    CHECK(r.update(6000, 6800, 1, 0.028, true, s) == 0);
+    CHECK(r.update(6800, 6800, 1, 0.028, false, s) == 0 && r.update(6800, 0, 1, 0.028, true, s) == 0);
+    feel::VibrationMix m;
+    feel::MixTargets t;
+    t.limiter = 0.35f;
+    std::vector<float> out(2000);
+    m.render(t, 2000, out.data(), 100);
+    m.render(t, 2000, out.data(), 2000);
+    int bursts = 0, still = 100;
+    for (const float x : out) {
+        if (std::fabs(x) > 0.05f) bursts += still >= 20, still = 0;
+        else ++still;
+    }
+    CHECK(std::abs(bursts - int(feel::VibrationMix::kLimiterPace)) <= 1 && !m.quiet());
+}
+
 // The mix's kick: silent until its delay, then a 90 Hz knock at its amplitude gone within a fifth of a second; the
 // ABS's pulse kAbsPace knocks a second, each a 120 Hz burst, silent between.
 TEST(feel_vibration_mix_drivetrain) {

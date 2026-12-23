@@ -5,6 +5,8 @@
 //   back at once). Into or out of neutral and reverse: none.
 // - the ABS pulse: the ABS letting a wheel's brake go (CarSim::abs_releasing), as regular knocks on the brake's hand
 //   (the left: its trigger brakes), as strong as how much of the time it does.
+// - the rev limiter: the engine at its top with the throttle open, as a quick stutter on the throttle's hand (the right),
+//   until a gear up or a lifted throttle ends it.
 
 namespace openac::feel {
 
@@ -47,6 +49,26 @@ public:
 
 private:
     float level_ = 0;
+};
+
+struct RevLimitSettings {
+    float strength = 0.5f; // 0..1
+    float most = 0.7f;     // the stutter's amplitude at full strength
+    static constexpr double kUnder = 50;        // rpm under the top where it starts (the HUD's limiter the same)
+    static constexpr double kThrottle = 0.1;    // the least throttle
+    static constexpr double kHold = 0.06;       // s it goes on past the last moment at the top (the engine bounces off it)
+    static constexpr double kFall = 0.05;       // s fading after that
+};
+
+// Each frame: the engine's rpm and its top (the limiter, or where its torque dies before it; 0: none), the throttle,
+// the frame's time (s), and whether it is felt: the stutter's amplitude (0: none).
+class RevLimit {
+public:
+    float update(double rpm, double top, double throttle, double dt, bool on, const RevLimitSettings& s);
+    void reset() { since_ = 1e9; }
+
+private:
+    double since_ = 1e9; // s since the engine was at its top
 };
 
 } // namespace openac::feel

@@ -32,6 +32,7 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
         to.tires = percent(p.tire_cues, {p.lockup_cue, p.spin_cue, p.slide_cue});
         to.road = percent(p.road_feel, {p.bump_cue, p.surface_cue}), to.hits = percent(p.impacts, {p.hit_cue, p.scrape_cue});
         to.shifts = percent(p.shift_kick, {p.shift_cue}), to.abs = percent(p.abs_pulse, {p.abs_cue});
+        to.revs = percent(p.rev_limiter, {p.rev_cue});
     };
     haptics(o.haptics.motion, s.motion_haptics), haptics(o.haptics.stick, s.stick_haptics);
     return s;
@@ -66,6 +67,7 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
         strength(was.hits, is.hits, p.impacts, {&p.hit_cue, &p.scrape_cue});
         strength(was.shifts, is.shifts, p.shift_kick, {&p.shift_cue});
         strength(was.abs, is.abs, p.abs_pulse, {&p.abs_cue});
+        strength(was.revs, is.revs, p.rev_limiter, {&p.rev_cue});
     };
     haptics(before.motion_haptics, after.motion_haptics, o.haptics.motion);
     haptics(before.stick_haptics, after.stick_haptics, o.haptics.stick);

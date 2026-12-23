@@ -281,6 +281,8 @@
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="shifts"/><input type="range" min="0" max="100" step="5" data-value="shifts"/></div><p class="value">{{shifts == 0 ? 'Off' : shifts + '%'}}</p></div>
 				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="abs_cue"/><input type="range" min="0" max="100" step="5" data-value="abs_cue"/></div><p class="value">{{abs_cue == 0 ? 'Off' : abs_cue + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Rev limiter</p><p class="about">A stutter in the throttle hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="rev_cue"/><input type="range" min="0" max="100" step="5" data-value="rev_cue"/></div><p class="value">{{rev_cue == 0 ? 'Off' : rev_cue + '%'}}</p></div>
 			</div>
 			<div class="haptics" data-if="feel == 'stick'">
 				<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
@@ -293,6 +295,8 @@
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="stick_shifts"/><input type="range" min="0" max="100" step="5" data-value="stick_shifts"/></div><p class="value">{{stick_shifts == 0 ? 'Off' : stick_shifts + '%'}}</p></div>
 				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
 					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="stick_abs_cue"/><input type="range" min="0" max="100" step="5" data-value="stick_abs_cue"/></div><p class="value">{{stick_abs_cue == 0 ? 'Off' : stick_abs_cue + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Rev limiter</p><p class="about">A stutter in the throttle hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="stick_rev_cue"/><input type="range" min="0" max="100" step="5" data-value="stick_rev_cue"/></div><p class="value">{{stick_rev_cue == 0 ? 'Off' : stick_rev_cue + '%'}}</p></div>
 			</div>
 		</div>
 	</section>

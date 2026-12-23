@@ -868,9 +868,10 @@ struct DriveScene : HeadsetScene {
             road.settings.bumps = hp.bump_cue, road.settings.surfaces = hp.surface_cue;
             road.on = driving && hp.road_feel;
             ControllerFeel::Drivetrain drivetrain;
-            if (car) drivetrain.gear = car->state().gear, drivetrain.throttle = drive->throttle();
+            if (car) drivetrain.gear = car->state().gear, drivetrain.throttle = drive->throttle(), drivetrain.top_rpm = car->top_rpm();
             drivetrain.shift.strength = hp.shift_cue, drivetrain.abs.strength = hp.abs_cue;
             drivetrain.shift_on = driving && hp.shift_kick, drivetrain.abs_on = driving && hp.abs_pulse;
+            drivetrain.revs.strength = hp.rev_cue, drivetrain.revs_on = driving && hp.rev_limiter;
             static const feel::TorqueLevels kNoLevels;
             controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), car ? &car->state() : nullptr,
                                    drive ? drive->torque_levels() : kNoLevels, held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,

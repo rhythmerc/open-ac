@@ -74,6 +74,7 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
     for (const feel::WheelStep& w : road.steps) released += w.abs_release;
     const double abs_share = road.steps.empty() ? 0.0 : double(released) / double(road.steps.size());
     const float abs = abs_.update(abs_share, dt, drivetrain.abs_on && car, drivetrain.abs);
+    const float revs = revs_.update(car ? car->rpm() : 0, drivetrain.top_rpm, drivetrain.throttle, dt, drivetrain.revs_on && car, drivetrain.revs);
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
         const Session::HapticParametric& pp = parametric_[h];
@@ -101,8 +102,9 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
             t.surface = surface[h].amplitude, t.surface_hz = surface[h].hz;
             t.scrape = scrape.amplitude[h];
             t.abs = h == 0 ? abs : 0.0f; // (the brake's hand: the left trigger brakes)
+            t.limiter = h == 1 ? revs : 0.0f; // (the throttle's)
             // (The bumps felt from the felt floor, 0.03: the road's smallest ripples are no reason to keep sending.)
-            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0 || t.surface > 0 || t.scrape > 0 || t.abs > 0 ||
+            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0 || t.surface > 0 || t.scrape > 0 || t.abs > 0 || t.limiter > 0 ||
                 bumps_most[h] >= 0.03f)
                 active_until_[h] = now + 0.2;
             if (now >= active_until_[h]) {
@@ -167,7 +169,7 @@ void ControllerFeel::stop(gt3r::xr::Session& session) {
         stream_[h].reset(), plain_on_[h] = false;
         mix_[h].reset(), bumps_[h] = {}, queued_to_[h] = hold_until_[h] = active_until_[h] = 0;
     }
-    lock_ = {}, shift_.reset(), abs_.reset();
+    lock_ = {}, shift_.reset(), abs_.reset(), revs_.reset();
 }
 
 } // namespace openac::app

@@ -142,7 +142,10 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    lets a wheel's brake go (`CarSim::abs_releasing`, kept with the road's steps), all of it from a third of the time,
    at once and fading over 0.15 s once it stops, as regular knocks on the brake's hand (the left: its trigger brakes),
    14 a second, each a 120 Hz burst of 25 ms, at most 0.6 (0.3 at the middle strength): regular, where a lock-up's
-   judder is uneven. `--report` prints the kicks and the share of the time the pulse is felt: the Abarth 500 driven
+   judder is uneven. The rev limiter: with the throttle open and the engine within 50 rpm of its top (the limiter, or
+   where its torque dies before it), a stutter on the throttle's hand (the right): 25 bursts a second of 180 Hz, 18 ms
+   each, quicker and sharper than the ABS's, the first at once, at most 0.7 (0.35 at the middle strength); it ends a
+   tenth of a second after a gear up or a lifted throttle. `--report` prints the kicks and the share of the time the pulse is felt: the Abarth 500 driven
    by itself round Magione for 90 s, 11 kicks, the pulse 7.4% with ABS on, none with it off (and the lock-up cue then
    6.9% of the time, against 4.0%). Where the controller takes no waveform, the kick is a parametric click (the
    weakest of the clicks) or a short plain one; the pulse is not played.
@@ -157,7 +160,7 @@ switch and strength in each.
   past the front tires' grip, its alone).
 - **Stick**, the controllers' stick steering (docs/PAD_STEERING.md): no wheel's lock and no steering push (a stick has
   no wheel to stop or push against: the push would be a steady buzz on one hand with nothing to read it against); the
-  tires, the road, the body's hits and scrapes, the shift's kick and the ABS's pulse as with the wheel, left tires to
+  tires, the road, the body's hits and scrapes, the shift's kick, the ABS's pulse and the rev limiter's stutter as with the wheel, left tires to
   the left hand. Its strengths to start from: the tires' cues 0.35 each (with no steering force they are the grip's
   only sign), the surfaces 0.3, the rest as Motion's.
 The drive takes the profile each frame from the grips (`xr::Session::wheel_held`); under the menu, the last driven

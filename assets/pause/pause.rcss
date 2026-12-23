@@ -72,7 +72,6 @@ h3 { padding: 18dp 0 10dp; font-size: 15dp; font-weight: 600; line-height: 1.2; 
 .haptics-head { display: flex; align-items: flex-end; gap: 24dp; }
 .tabs.sub { gap: 8dp; margin: 0 0 2dp 0; }
 .tabs.sub .word { height: 40dp; line-height: 40dp; font-size: 20dp; }
-.haptics .setting.slim { min-height: 0; padding: 3dp 0; } /* (Motion's eight rows within the card) */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 24dp; box-sizing: border-box; min-height: 76dp; padding: 8dp 0; border-top: 1dp var(--oa-hairline); font-size: 18dp; }
 .setting.slim { min-height: 70dp; gap: 20dp; }
 .what { flex: 1 1 0; min-width: 0; font-weight: 600; line-height: 1.3; }
@@ -88,6 +87,11 @@ gauge-ticks { position: absolute; top: 0; left: 0; width: 100%; height: 100%; co
 .gauge sliderbar { width: 6dp; height: 38dp; margin-top: 3dp; border: 4dp var(--oa-surface); background-color: var(--oa-text); } /* (14 dp across: gauge-ticks starts half of it in) */
 .gauge input:focus-visible sliderbar { background-color: var(--oa-accent); }
 .gauge sliderarrowdec, .gauge sliderarrowinc { width: 0; height: 0; }
+/* (Motion's eight cues and the wheel's turn within the card.) */
+.haptics .setting.slim { min-height: 0; padding: 1dp 0; }
+.haptics .about { margin-top: 0; }
+.haptics .gauge, .haptics .gauge input, .haptics .gauge slidertrack { height: 48dp; }
+.haptics .gauge sliderbar { margin-top: 1dp; }
 .value { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 30dp; letter-spacing: -0.9dp; }
 .value .unit { font-family: "Inter HUD"; font-weight: 600; font-size: 14dp; letter-spacing: 0; color: var(--oa-text-2); padding-left: 3dp; }
 
@@ -238,7 +242,7 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 	.picture .setting { min-height: 70dp; } /* (its seven rows within the card, as the Wheel tab's) */
 	.word { height: 52dp; line-height: 52dp; font-size: 19dp; }
 	.tabs.sub .word { height: 40dp; line-height: 40dp; font-size: 20dp; }
-	.haptics .setting.slim { min-height: 0; padding: 3dp 0; }
+	.haptics .setting.slim { min-height: 0; padding: 1dp 0; }
 	#results { gap: 24dp; }
 	#results .card.full { height: 500dp; }
 	#laps { max-height: 210dp; }

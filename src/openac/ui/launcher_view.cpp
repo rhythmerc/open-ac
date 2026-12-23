@@ -263,9 +263,9 @@ bool LauncherView::State::bind() {
                                    std::pair{"s_force", &player.motion_haptics.steering_force}, std::pair{"s_lock", &player.motion_haptics.wheel_lock},
                                    std::pair{"s_tires", &player.motion_haptics.tires}, std::pair{"s_road", &player.motion_haptics.road},
                                    std::pair{"s_hits", &player.motion_haptics.hits}, std::pair{"s_shifts", &player.motion_haptics.shifts},
-                                   std::pair{"s_abs_cue", &player.motion_haptics.abs}, std::pair{"s_stick_tires", &player.stick_haptics.tires},
+                                   std::pair{"s_abs_cue", &player.motion_haptics.abs}, std::pair{"s_rev_cue", &player.motion_haptics.revs}, std::pair{"s_stick_tires", &player.stick_haptics.tires},
                                    std::pair{"s_stick_road", &player.stick_haptics.road}, std::pair{"s_stick_hits", &player.stick_haptics.hits},
-                                   std::pair{"s_stick_shifts", &player.stick_haptics.shifts}, std::pair{"s_stick_abs_cue", &player.stick_haptics.abs},
+                                   std::pair{"s_stick_shifts", &player.stick_haptics.shifts}, std::pair{"s_stick_abs_cue", &player.stick_haptics.abs}, std::pair{"s_stick_rev_cue", &player.stick_haptics.revs},
                                    std::pair{"s_stick", &player.stick_assist}})
         ok &= c.Bind(name, to);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "step_start", "pick_kind", "drive",

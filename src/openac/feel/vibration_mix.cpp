@@ -10,8 +10,8 @@ namespace openac::feel {
 namespace {
 
 constexpr double kTau = 6.283185307179586;
-constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160, kScrapeHz = 250, kThumpHz = 70, kKickHz = 90, kAbsHz = 120;
-constexpr double kKickFall = 0.025, kAbsKnock = 0.025; // s
+constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160, kScrapeHz = 250, kThumpHz = 70, kKickHz = 90, kAbsHz = 120, kLimiterHz = 180;
+constexpr double kKickFall = 0.025, kAbsKnock = 0.025, kLimiterKnock = 0.018; // s
 
 double wrap(double p) { return p - std::floor(p); }
 
@@ -33,7 +33,7 @@ float VibrationMix::next_random() {
 
 bool VibrationMix::quiet() const {
     return last_.push <= 0 && last_.lockup <= 0 && last_.spin <= 0 && last_.slide <= 0 && last_.surface <= 0 &&
-           last_.scrape <= 0 && last_.abs <= 0 && thump_ < 1e-3f && kick_wait_ < 0 && kick_age_ < 0 && bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
+           last_.scrape <= 0 && last_.abs <= 0 && last_.limiter <= 0 && thump_ < 1e-3f && kick_wait_ < 0 && kick_age_ < 0 && bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
 }
 
 void VibrationMix::add_bumps(const float* amplitude, int count, double rate) {
@@ -71,6 +71,7 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         const float push = at(from.push, to.push), lockup = at(from.lockup, to.lockup), spin = at(from.spin, to.spin);
         const float slide = at(from.slide, to.slide), surface = at(from.surface, to.surface);
         const float surface_hz = at(from.surface_hz, to.surface_hz), scrape = at(from.scrape, to.scrape), abs = at(from.abs, to.abs);
+        const float limiter = at(from.limiter, to.limiter);
         // The bumps: between the two around where playing is; past the last, it fades (15 ms) until more come.
         const size_t b = size_t(bumps_at_);
         if (b + 1 < bumps_.size()) {
@@ -107,6 +108,10 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         const double knock = abs_phase_ / kAbsPace;
         if (abs > 0 && knock < kAbsKnock) x += abs * float(std::sin(kTau / 2 * knock / kAbsKnock) * std::sin(kTau * kAbsHz * knock));
         abs_phase_ = wrap(abs_phase_ + kAbsPace * dt);
+        // The rev limiter's, the first at once.
+        const double stutter = limiter_phase_ / kLimiterPace;
+        if (limiter > 0 && stutter < kLimiterKnock) x += limiter * float(std::sin(kTau / 2 * stutter / kLimiterKnock) * std::sin(kTau * kLimiterHz * stutter));
+        limiter_phase_ = limiter > 0 ? wrap(limiter_phase_ + kLimiterPace * dt) : 0;
         out[i] = soft_limit(x);
         push_phase_ = wrap(push_phase_ + at(from.push_hz, to.push_hz) * dt);
         lockup_phase_ = wrap(lockup_phase_ + kLockupHz * dt);

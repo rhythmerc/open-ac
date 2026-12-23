@@ -3,7 +3,7 @@
 // and the steering's force pushing back (feel::steering_push), the stronger of the two on each hand, and the tires at
 // their limits (feel::tire_cues), the road (feel/road.h: the front wheels' bumps and the surfaces' textures), and the
 // body's hits and scrapes (feel/impacts.h), and the drivetrain's (feel/drivetrain.h: a shift's kick on both hands,
-// the ABS's pulse on the brake's, the left).
+// the ABS's pulse on the brake's, the left, the rev limiter's stutter on the throttle's, the right).
 // Where the controller takes waveforms: each hand's cues drawn together (feel::VibrationMix) and queued kAhead ahead
 // of what plays; a click (the lock's) as the runtime's parametric click, the waveform held back kClickHold for it (the
 // controller plays one event at a time) and started again after; a hit's click the same way, its thump in the mix. Else the push and the lock alone, as one parametric
@@ -59,10 +59,11 @@ public:
     // The drivetrain's, each frame: the gear and the throttle (the ABS's from Road::steps), and whether each is felt.
     struct Drivetrain {
         int gear = 0;
-        double throttle = 0;
+        double throttle = 0, top_rpm = 0; // (the engine's top: CarSim::top_rpm)
         feel::ShiftKickSettings shift;
         feel::AbsPulseSettings abs;
-        bool shift_on = false, abs_on = false;
+        feel::RevLimitSettings revs;
+        bool shift_on = false, abs_on = false, revs_on = false;
     };
 
     // Each frame: the hands' turn and half the wheel's turn (degrees), the car (null: none) and its steering torque levels
@@ -79,6 +80,7 @@ private:
     feel::WheelLockCue lock_;
     feel::ShiftWatch shift_;
     feel::AbsPulse abs_;
+    feel::RevLimit revs_;
     feel::ParametricStream stream_[2];
     bool asked_[2] = {};
     gt3r::xr::Session::HapticParametric parametric_[2];

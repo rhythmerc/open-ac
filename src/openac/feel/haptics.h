@@ -6,7 +6,7 @@
 //
 // As args.txt and the command line carry them: Motion's as `--no-<switch>` and `--<strength> <0..1>` (lock-cue and
 // lock-strength, steer-push, push-car-level, push-light, tire-cues and lockup-cue, spin-cue, slide-cue, road-feel and bump-cue, surface-cue,
-// impacts and hit-cue, scrape-cue, shift-kick and shift-cue, abs-pulse and abs-cue), Stick's the same with `stick-`
+// impacts and hit-cue, scrape-cue, shift-kick and shift-cue, abs-pulse and abs-cue, rev-limiter and rev-cue), Stick's the same with `stick-`
 // before the name (`--no-stick-tire-cues`, `--stick-lockup-cue 0.35`).
 
 #include <string>
@@ -32,6 +32,8 @@ struct HapticProfile {
     float shift_cue = 0.5f;
     bool abs_pulse = true;  // the ABS at work, on the brake's hand (feel/drivetrain.h)
     float abs_cue = 0.5f;
+    bool rev_limiter = true; // the engine at its top, on the throttle's hand (feel/drivetrain.h)
+    float rev_cue = 0.5f;
 
     bool operator==(const HapticProfile&) const = default;
 };

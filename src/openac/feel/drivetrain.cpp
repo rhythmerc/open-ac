@@ -21,4 +21,12 @@ float AbsPulse::update(double share, double dt, bool on, const AbsPulseSettings&
     return std::clamp(s.strength, 0.0f, 1.0f) * s.most * level_;
 }
 
+float RevLimit::update(double rpm, double top, double throttle, double dt, bool on, const RevLimitSettings& s) {
+    if (!on || top <= 0) return reset(), 0.0f;
+    if (rpm >= top - RevLimitSettings::kUnder && throttle > RevLimitSettings::kThrottle) since_ = 0;
+    else since_ += dt;
+    const double left = 1 - (since_ - RevLimitSettings::kHold) / RevLimitSettings::kFall;
+    return std::clamp(s.strength, 0.0f, 1.0f) * s.most * float(std::clamp(left, 0.0, 1.0));
+}
+
 } // namespace openac::feel

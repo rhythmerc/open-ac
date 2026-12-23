@@ -943,6 +943,13 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
     cue("Strength", "##abs", &p.abs_cue, "The knocks with the ABS at work a third of the time or more");
     ImGui::Unindent();
     ImGui::EndDisabled();
+    ImGui::Checkbox("Rev limiter", &p.rev_limiter);
+    ImGui::SetItemTooltip("A quick stutter on the throttle's hand (the right) while the engine is at its top");
+    ImGui::BeginDisabled(!p.rev_limiter);
+    ImGui::Indent();
+    cue("Strength", "##revs", &p.rev_cue, "The stutter while the throttle is open");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
     fit("Cues");
     ImGui::EndChild();
 }

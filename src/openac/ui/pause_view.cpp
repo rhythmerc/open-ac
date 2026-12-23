@@ -202,10 +202,10 @@ bool PauseView::State::bind() {
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.motion_haptics.steering_force}, {"lock", &settings.motion_haptics.wheel_lock},
                                                     {"tires", &settings.motion_haptics.tires}, {"road", &settings.motion_haptics.road}, {"hits", &settings.motion_haptics.hits},
-                                                    {"shifts", &settings.motion_haptics.shifts}, {"abs_cue", &settings.motion_haptics.abs},
+                                                    {"shifts", &settings.motion_haptics.shifts}, {"abs_cue", &settings.motion_haptics.abs}, {"rev_cue", &settings.motion_haptics.revs},
                                                     {"stick_tires", &settings.stick_haptics.tires}, {"stick_road", &settings.stick_haptics.road},
                                                     {"stick_hits", &settings.stick_haptics.hits}, {"stick_shifts", &settings.stick_haptics.shifts},
-                                                    {"stick_abs_cue", &settings.stick_haptics.abs}, {"stick", &settings.stick_assist},
+                                                    {"stick_abs_cue", &settings.stick_haptics.abs}, {"stick_rev_cue", &settings.stick_haptics.revs}, {"stick", &settings.stick_assist},
                                                     {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm},
                                                     {"time", &v_time}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);

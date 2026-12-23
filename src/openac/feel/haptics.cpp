@@ -24,7 +24,7 @@ constexpr Switch kSwitches[] = {
     {"push-car-level", &HapticProfile::push_car_level, true}, {"push-light", &HapticProfile::push_light, true},
     {"tire-cues", &HapticProfile::tire_cues, false},  {"road-feel", &HapticProfile::road_feel, false},
     {"impacts", &HapticProfile::impacts, false},      {"shift-kick", &HapticProfile::shift_kick, false},
-    {"abs-pulse", &HapticProfile::abs_pulse, false},
+    {"abs-pulse", &HapticProfile::abs_pulse, false},  {"rev-limiter", &HapticProfile::rev_limiter, false},
 };
 constexpr Strength kStrengths[] = {
     {"lock-strength", &HapticProfile::lock_strength, true}, {"steer-push", &HapticProfile::steer_push_strength, true},
@@ -33,7 +33,7 @@ constexpr Strength kStrengths[] = {
     {"slide-cue", &HapticProfile::slide_cue, false},        {"bump-cue", &HapticProfile::bump_cue, false},
     {"surface-cue", &HapticProfile::surface_cue, false},    {"hit-cue", &HapticProfile::hit_cue, false},
     {"scrape-cue", &HapticProfile::scrape_cue, false},      {"shift-cue", &HapticProfile::shift_cue, false},
-    {"abs-cue", &HapticProfile::abs_cue, false},
+    {"abs-cue", &HapticProfile::abs_cue, false},            {"rev-cue", &HapticProfile::rev_cue, false},
 };
 
 // "--<name>", "--no-<name>"; Stick's "--stick-<name>", "--no-stick-<name>".

@@ -267,8 +267,9 @@ int run_scene(const SceneOptions& options) {
         // The drivetrain's (feel/drivetrain.h): each shift's kick, and the share of the time the ABS's pulse is felt.
         feel::ShiftWatch shifts;
         feel::AbsPulse abs_pulse;
+        feel::RevLimit rev_limit;
         int kicks = 0;
-        double abs_felt = 0;
+        double abs_felt = 0, revs_felt = 0;
         // The steering's push (feel/steering_push.h, Motion's strength): what it is each half second, and the share of the
         // moving time it is at its top, at 8 N m for every car and at the car's level at its speed (feel/torque_levels.h).
         feel::SteeringPushSettings push_settings;
@@ -333,6 +334,7 @@ int run_scene(const SceneOptions& options) {
                 int released = 0;
                 for (const feel::WheelStep& w : steps) released += w.abs_release;
                 abs_felt += abs_pulse.update(steps.empty() ? 0.0 : double(released) / double(steps.size()), frame_dt, true, {}) > 0;
+                revs_felt += rev_limit.update(s.rpm(), drive->physics()->top_rpm(), drive->throttle(), frame_dt, true, {}) > 0;
                 const Drive::Hit hit = drive->take_hit();
                 const feel::HitFeel hf = feel::hit_feel(float(hit.speed), hit.side, impact_settings);
                 if (hf.click[0] > 0 || hf.click[1] > 0) {
@@ -401,7 +403,7 @@ int run_scene(const SceneOptions& options) {
         std::printf("road felt: bumps %.1f%% (strong %.1f%%), surfaces' textures %.1f%%\n", share(bumps_felt),
                     share(bumps_strong), share(surface_felt));
         std::printf("impacts felt: %d hits, scrapes %.1f%%\n", hits_felt, share(scrape_felt));
-        std::printf("drivetrain felt: %d shift kicks, the ABS's pulse %.1f%%\n", kicks, share(abs_felt));
+        std::printf("drivetrain felt: %d shift kicks, the ABS's pulse %.1f%%, the rev limiter %.1f%%\n", kicks, share(abs_felt), share(revs_felt));
         std::printf("steering push at its top: %.1f%% of the moving time at 8 N m, %.1f%% at the car's level\n",
                     100.0 * push_top[0] / std::max(push_frames, 1.0), 100.0 * push_top[1] / std::max(push_frames, 1.0));
         if (sounding) {

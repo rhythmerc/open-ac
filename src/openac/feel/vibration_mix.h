@@ -10,7 +10,8 @@
 // - a scrape: a grind, a 250 Hz tone roughened by quick noise;
 // - a hit's thump (given as it comes, thump): a 70 Hz tone dying away;
 // - a shift's kick (given as it comes, kick, with when it is felt): a 90 Hz knock, a cycle's rise and a 25 ms fall;
-// - the ABS's pulse: regular knocks, kAbsPace a second, each a 120 Hz burst of 25 ms.
+// - the ABS's pulse: regular knocks, kAbsPace a second, each a 120 Hz burst of 25 ms;
+// - the rev limiter: a quicker, sharper stutter, kLimiterPace a second, each a 180 Hz burst of 18 ms, from its start.
 // Their sum is kept within -1..1 by a soft limit (straight up to 0.7).
 
 #include <cstdint>
@@ -26,6 +27,7 @@ struct MixTargets {
     float surface = 0, surface_hz = 0;
     float scrape = 0;
     float abs = 0;
+    float limiter = 0;
 };
 
 class VibrationMix {
@@ -43,6 +45,7 @@ public:
     // A shift's kick of `amplitude` from `delay` seconds into the next render on (the stronger of it and one waiting).
     void kick(float amplitude, double delay);
     static constexpr double kAbsPace = 14; // the ABS's knocks a second
+    static constexpr double kLimiterPace = 25; // the rev limiter's
     void reset() { *this = VibrationMix(); }
     // Whether the last call's targets were all quiet.
     bool quiet() const;
@@ -61,6 +64,7 @@ private:
     double kick_wait_ = -1;     // s until it starts (-1: none waiting)
     double kick_age_ = -1;      // s since it started (-1: none playing)
     double abs_phase_ = 0;      // where in the ABS's knock cycle (0..1)
+    double limiter_phase_ = 0;  // where in the rev limiter's
     float grit_ = 0;         // the scrape's quick noise, low-passed
     float noise_ = 0;        // the sliding's slow noise, low-passed
     uint32_t seed_ = 12345;

@@ -277,7 +277,8 @@
 //            --no-road-feel, --bump-cue, --surface-cue 0..1 (the road: on, 0.5 and 0.23), --no-impacts, --hit-cue,
 //            --scrape-cue 0..1 (the body's hits and scrapes: on, 0.5 each), --no-shift-kick, --shift-cue 0..1 (a
 //            gear going in: on, 0.5), --no-abs-pulse, --abs-cue 0..1 (the ABS at work, on the brake's hand: on,
-//            0.5); with the stick steering, the same with stick- before each name but the lock's and the push's
+//            0.5), --no-rev-limiter, --rev-cue 0..1 (the engine at its top, on the throttle's hand: on, 0.5);
+//            with the stick steering, the same with stick- before each name but the lock's and the push's
 //            (--stick-lockup-cue, --no-stick-tire-cues: the tires 0.35 each, the surfaces 0.3);
 //            --steer-push-hz 55..200 (the push's frequency, 80), --other-hand 0..1 (the lock's and the push's
 //            share on the hand away from the turn, 0.54),

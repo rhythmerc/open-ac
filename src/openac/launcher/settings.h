@@ -38,10 +38,10 @@ struct PlayerSettings {
     // How strongly the hands feel each thing, percent (the headset's: feel/haptics.h): Motion's while the grips hold
     // the wheel, Stick's while the stick steers (no wheel's lock or steering force: a stick has no wheel to push).
     struct Haptics {
-        int steering_force = 35, wheel_lock = 100, tires = 50, road = 50, hits = 50, shifts = 50, abs = 50;
+        int steering_force = 35, wheel_lock = 100, tires = 50, road = 50, hits = 50, shifts = 50, abs = 50, revs = 50;
         bool operator==(const Haptics&) const = default;
     };
-    Haptics motion_haptics, stick_haptics{0, 0, 35, 50, 50, 50, 50};
+    Haptics motion_haptics, stick_haptics{0, 0, 35, 50, 50, 50, 50, 50};
     // Assists: the player's for every car (docs/DRIVING.md). The gearbox shifted by the player (else automatic), and ABS
     // and traction control (the car's own by default).
     bool manual = false;

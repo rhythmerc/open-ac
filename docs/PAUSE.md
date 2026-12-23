@@ -102,7 +102,7 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting, Tonemapping |
 | Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
 | Picture | Lighting: Vanilla, Enhanced; Tonemapping: Filmic (ACES), Neutral (Reinhard); MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 50, 60, 70, 80, 90%; Application Space Warp |
-| Wheel | | Wheel turn; haptics, Motion: Steering force, Wheel lock, Tires, Road, Hits, Gear shifts, ABS; Stick: Tires, Road, Hits, Gear shifts, ABS |
+| Wheel | | Wheel turn; haptics, Motion: Steering force, Wheel lock, Tires, Road, Hits, Gear shifts, ABS, Rev limiter; Stick: Tires, Road, Hits, Gear shifts, ABS, Rev limiter |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
