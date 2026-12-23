@@ -136,7 +136,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    bounces after it smaller.
    **The drivetrain** (in progress; `feel/drivetrain.h`, the panel's Shift kick and ABS pulse, the settings' Gear
    shifts and ABS). A shift's kick: a gear going in from one forward gear to another (automatic or manual; none into
-   or out of neutral or reverse), felt as the clutch takes hold again (`CarSim::kShiftTime`, 0.12 s, after the shift),
+   or out of neutral or reverse), felt as the clutch takes hold again (`CarState::shift_time`, the car's own, after the shift),
    on both hands: a 90 Hz knock (a cycle's rise, falling over 25 ms), 0.8 at full strength and full throttle, half that
    with it shut (0.4 and 0.2 at the middle strength). The ABS's pulse: the share of the frame's physics steps the ABS
    lets a wheel's brake go (`CarSim::abs_releasing`, kept with the road's steps), all of it from a third of the time,

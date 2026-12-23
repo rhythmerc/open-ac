@@ -466,11 +466,57 @@ def test_throttle(run):
     run.hold(1)
 
 
+def test_boost(run):
+    """On the straight: second gear, the engine held at 0.4 and then 0.65 of its limit by the brake while the gas steps
+    through 0.1 .. 1, 2.5 s each: a turbo's boost by the pedal alone."""
+    limit = run.tel.meta.get("max_rpm", 7000)
+    run.gear(2)
+    run.pad.set(gas=0.5)
+    run.hold(8, until=lambda r: r["rpm"] > 0.6 * limit and r["speed_kmh"] > 15)
+    run.gear(3)
+    for share in (0.4, 0.65):
+        rpm, acc = share * limit, [0.0]
+        run.pad.set(gas=1, brake=0)
+        run.hold(8, until=lambda r: r["rpm"] > rpm)
+        def each(r):
+            e = (r["rpm"] - rpm) / limit
+            acc[0] = max(0.0, min(0.8, acc[0] + e * 0.02))
+            run.pad.set(brake=max(0.0, min(1.0, 3 * e + acc[0])))
+        for g in (0.1, 0.2, 0.3, 0.5, 0.7, 1.0):
+            run.pad.set(gas=g)
+            run.hold(2.5, each=each)
+    run.pad.set(gas=0, brake=0.5)
+    run.hold(15, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
+def test_shifts(run):
+    """On the straight: first to fourth by the paddles at full throttle (at 85% of the limit), then the gas lifted and
+    down to second a gear a second, then half brake to a stop: a shift's time, throttle cut, clutch and blip."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.85
+    run.gear(2)
+    run.pad.set(gas=1)
+    run.hold(40, each=run.shifting(limit, top=5), until=lambda r: r["gear"] == 5)
+    run.hold(1)
+    run.pad.set(gas=0)
+    run.hold(1)
+    for g in (4, 3):
+        run.hold(20, until=lambda r: r["rpm"] < 0.6 * limit)
+        run.pad.press(Pad.GEAR_DOWN)
+        run.hold(1.5)
+    run.pad.set(brake=0.5)
+    run.hold(15, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
 TESTS = {  # name: (layout, test, the H-pattern shifter)
     "console": ("straight", test_console, False), "probe": ("straight", test_probe, False),
     "straight": ("straight", test_straight, False), "coast": ("straight", test_coast, True),
     "throttle": ("straight", test_throttle, False),
     "rolldown": ("straight", test_rolldown, True),
+    "boost": ("straight", test_boost, False), "shifts": ("straight", test_shifts, False),
     "brake": ("straight", test_brake, False),
     "launch": ("straight", test_launch, False),
     "corner": ("pad", test_corner, False), "brakeramp": ("straight", test_brakeramp, False),

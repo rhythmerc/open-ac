@@ -841,6 +841,34 @@ TEST(sim_differential_locks_by_its_lock) {
     CHECK(some.speed > 2 * open.speed && locked.speed > 2 * open.speed);
 }
 
+// The electronic differential lock brakes the wheel that spins: with the left one on ice and an open differential, the
+// wheels part less with it and the car gets away faster; not PRESENT, it does nothing.
+TEST(sim_electronic_differential_brakes_the_spinning_wheel) {
+    const SplitGround ground(0.1f);
+    auto launch = [&](const std::string& edl) {
+        auto files = small_car_files();
+        std::string& d = files["drivetrain.ini"];
+        d.replace(d.find("TYPE=FWD"), 8, "TYPE=RWD");
+        d += "[DIFFERENTIAL]\nPOWER=0\nCOAST=0\nPRELOAD=0\n";
+        files["electronics.ini"] = edl;
+        CarSim car(read_car_spec(files, "edl"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 1);
+        Controls c;
+        c.throttle = 1, c.auto_shift = false, c.select_gear = 1;
+        run(car, c, 1.5);
+        return std::pair{car.state().wheels[2].omega - car.state().wheels[3].omega, car.forward_speed()};
+    };
+    const std::string keys = "ACTIVE=1\nMAX_SPIN_POWER=0.4\nMAX_SPIN_COAST=0.2\nBRAKE_TORQUE_POWER=600\nBRAKE_TORQUE_COAST=50\n"
+                             "DEAD_ZONE_POWER=0.1\nDEAD_ZONE_COAST=0.05\n";
+    const auto none = launch(""), off = launch("[EDL]\nPRESENT=0\n" + keys), on = launch("[EDL]\nPRESENT=1\n" + keys);
+    std::printf("  the rear wheels apart (rad/s) and the speed: without %.1f, %.2f m/s; with %.1f, %.2f\n", none.first, none.second, on.first, on.second);
+    CHECK(off == none);
+    CHECK(on.first < 0.8 * none.first && on.second > 1.3 * none.second);
+    const EdlSpec::Side side{0.1f, 0.4f, 600};
+    CHECK(side.brake(0.05) == 0 && std::fabs(side.brake(0.25) - 300) < 0.1 && std::fabs(side.brake(2) - 600) < 0.1);
+}
+
 // FRONT_SHARE is in percent, whatever its size (1 is one percent to the front); AWD2's centre coupling is read.
 TEST(sim_awd_front_share_in_percent) {
     auto files = small_car_files();
@@ -914,6 +942,63 @@ TEST(sim_throttle_map_opens_the_throttle) {
     const double mapped = rev(true, 0.1), plain = rev(false, 0.1), half = rev(false, 0.5);
     std::printf("  rpm after 0.3 s: a tenth mapped %.0f, plain %.0f, half plain %.0f\n", mapped, plain, half);
     CHECK(mapped > plain + 500 && std::fabs(mapped - half) < 50);
+}
+
+// A shift by the car's own numbers: out of gear CHANGE_UP_TIME with the throttle cut (the revs fall at a full pedal), then
+// CHANGE_DN_TIME down with the clutch out by its profile and the throttle blown open (the revs rise with the pedal up).
+TEST(sim_shifts_take_the_cars_own_time) {
+    auto files = small_car_files();
+    files["drivetrain.ini"] += "[GEARBOX]\nCHANGE_UP_TIME=300\nCHANGE_DN_TIME=200\nAUTO_CUTOFF_TIME=350\n"
+                               "[AUTOCLUTCH]\nUPSHIFT_PROFILE=NONE\nDOWNSHIFT_PROFILE=DOWNSHIFT_PROFILE\n"
+                               "[DOWNSHIFT_PROFILE]\nPOINT_0=20\nPOINT_1=220\nPOINT_2=420\n"
+                               "[AUTOBLIP]\nELECTRONIC=0\nPOINT_0=20\nPOINT_1=120\nPOINT_2=180\nLEVEL=0.8\n";
+    const FlatGround ground;
+    const CarSpec spec = read_car_spec(files, "s");
+    CHECK(spec.shift.up_time == 0.3f && spec.shift.down_time == 0.2f && spec.shift.cut_time == 0.35f);
+    CHECK(!spec.shift.clutch_up.on && spec.shift.clutch_down.on && spec.shift.blip_level == 0.8f);
+    CHECK(std::fabs(spec.shift.blip_at(0.01) - 0.4) < 1e-6 && std::fabs(spec.shift.blip_at(0.15) - 0.4) < 1e-6 && spec.shift.blip_at(1) == 0);
+    CHECK(std::fabs(spec.shift.clutch_down.engagement(0.32) - 0.5) < 1e-6 && spec.shift.clutch_up.engagement(0.1) == 1);
+    CarSim car(spec, ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 0.5);
+    Controls c;
+    c.auto_shift = false, c.throttle = 1, c.shift = 1;
+    car.step(c);
+    c.shift = 0;
+    run(car, c, 3);
+    double was = car.state().rpm();
+    c.shift = 1, car.step(c), c.shift = 0;
+    run(car, c, 0.28);
+    CHECK(car.state().gear == 2 && car.state().clutch == 0 && car.state().rpm() < was);
+    run(car, c, 0.05);
+    CHECK(car.state().clutch > 0.9);
+    run(car, c, 1);
+    c.throttle = 0, c.shift = -1;
+    was = car.state().rpm();
+    car.step(c), c.shift = 0;
+    run(car, c, 0.12);
+    CHECK(car.state().gear == 1 && car.state().clutch == 0 && car.state().rpm() > was + 200);
+    run(car, c, 0.2);
+    CHECK(car.state().clutch > 0.4 && car.state().clutch < 0.6);
+}
+
+// A turbo's boost: MAX_BOOST x (the throttle x rpm / REFERENCE_RPM)^GAMMA, so half the throttle gives far less than half.
+TEST(sim_turbo_boost_by_throttle) {
+    auto files = small_car_files();
+    files["engine.ini"] += "[TURBO_0]\nLAG_DN=0.9\nLAG_UP=0.9\nMAX_BOOST=1.0\nWASTEGATE=0.8\nREFERENCE_RPM=1000\nGAMMA=2\n";
+    const FlatGround ground;
+    auto boost = [&](double pedal) {
+        CarSim car(read_car_spec(files, "t"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.auto_shift = false, c.select_gear = 0, c.throttle = pedal;
+        run(car, c, 0.15);
+        return std::pair{car.state().boost, std::pow(std::min(1.0, pedal * car.state().rpm() / 1000), 2.0)};
+    };
+    const auto [low, low_is] = boost(0.2);
+    std::printf("  boost at a fifth of the throttle %.3f (%.3f)\n", low, low_is);
+    CHECK(low > 0.01 && std::fabs(low - low_is) < 0.15 * low_is);
+    CHECK(std::fabs(boost(1).first - 0.8) < 0.01); // (the wastegate)
 }
 
 // The gearbox's inertia turns with the wheels in gear: a heavier one launches the car more slowly in first.

@@ -70,8 +70,9 @@ ours and is listed under "Our choices", to be compared with the game through the
 - **Engine**: the pedal opens the throttle through `throttle.lut` (pedal percent → throttle percent; read by its
   name, which no file gives). Full-throttle torque from the power table at the engine's rpm, times (1 + boost); with the throttle
   closed, a braking torque growing from nothing at idle to `COAST_REF`'s torque at its rpm, and on beyond. The
-  throttle opens by itself below idle and closes at the limiter. Boost goes toward `MAX_BOOST` × throttle ×
-  (rpm / `REFERENCE_RPM`)^`GAMMA` (capped at 1 and at the wastegate), easing by `LAG_UP` / `LAG_DN` each of the
+  throttle opens by itself below idle and closes at the limiter. Boost goes toward `MAX_BOOST` ×
+  (throttle × rpm / `REFERENCE_RPM`)^`GAMMA`, the throttle after its map (✔ docs/REFERENCE.md "Boost"; the power's base
+  capped at 1, ours, and the boost at the wastegate), easing by `LAG_UP` / `LAG_DN` each of the
   game's steps (1/333.33 s: what is left of the gap after one of them; ours are shorter and scaled to it).
 - **Drivetrain**: the engine, the four wheels and what joins them are solved together each step (implicitly): the
   clutch (engine to the driven wheels through the gear and `FINAL`) and each differential are couplings that hold
@@ -86,11 +87,18 @@ ours and is listed under "Our choices", to be compared with the game through the
   reading). `[GEARBOX] INERTIA` turns with the driven wheels while in gear, by the gear's ratio squared.
   - ✔ The MX-5's limited slip (`POWER=0.6`) holds its rear wheels together under power round the circle, as in the
     game; coasting they part by the circle (docs/REFERENCE.md). The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
-  lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
+  lasts (✔ the game's engagement at launches, by the engine's rpm). The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
   goes to first when the throttle opens, to reverse when asked and slow. It also shifts up where the engine has no more
   to give, whatever `UP` says: the driven wheels at 99% of the limiter (or of the rpm where the torque falls under a tenth
   of its peak, if sooner) and the car's speed within 3% of that, so not while they spin. Cars name an `UP` at the limiter
   or within the tires' slip of it (the Supra MkIV 6800 of 6800), which the car's own speed never reaches (open-ac's rule).
+- **Shifts** (✔ docs/REFERENCE.md "Shifts"): each car's own, by its paddles, keys or automatic gearbox. Out of gear
+  `CHANGE_UP_TIME` or `CHANGE_DN_TIME` (0.12 s where a file gives none, ours). Up: the throttle shut for
+  `AUTO_CUTOFF_TIME` from the start, the clutch left in unless the car has an `UPSHIFT_PROFILE`. Down: the automatic
+  clutch by `DOWNSHIFT_PROFILE` (let out until `POINT_0`, held out to `POINT_1`, in again by `POINT_2`), and the
+  throttle blown open by `[AUTOBLIP]` (up to `LEVEL` by `POINT_0`, held to `POINT_1`, shut by `POINT_2`; the pedal's
+  if more), but not from idle, where the automatic clutch is out already. With the player's own clutch only what
+  `FORCED_ON` and `ELECTRONIC` say. A gear chosen outright (an H-pattern shifter) goes in at once, as before.
 - **Electronics** (electronics.ini): ABS (`[ABS]`) and traction control (`[TRACTION_CONTROL]`), each as the player
   chooses: Off; Factory (the default), the car's own where `PRESENT` is 1; On, one for any car, from the car's own
   numbers where its file lists them (many cars without one do), else open-ac's (ABS: a slip ratio limit of 0.11 at
@@ -107,6 +115,10 @@ ours and is listed under "Our choices", to be compared with the game through the
     throttle round the pad from 60 km/h: without traction control it spins in both; with it, both hold the same yaw
     (0.42..0.55 rad/s) and speed. (The cycle's depth not checked again since the tires
     were measured.)
+  - The electronic differential lock (`[EDL]`, where `PRESENT` and `ACTIVE`; 51 of the install's cars, many with open
+    differentials) brakes the faster of an axle's two driven wheels: by how much faster it turns (its speed over the
+    slower's, less 1), from none at `DEAD_ZONE_*` to `BRAKE_TORQUE_*` at `MAX_SPIN_*`, `_POWER` or `_COAST` as the
+    engine drives or brakes. ✔ docs/REFERENCE.md "The electronic differential lock".
 - **Held at rest**: with its level speed under 0.1 m/s and the engine not driving the wheels (no gear, the clutch out,
   or the throttle under 0.05), the car is held: each step its level speed and its turn about the vertical shrink with
   a time constant of 4 ms, by a force at most its weight. On a slope it creeps downhill at the slope's pull × 4 ms
@@ -183,13 +195,12 @@ The Enhanced weather's (docs/LIGHTING.md "The Enhanced weather"); the game's own
 ## Our choices
 
 Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; a held clutch's coupling
-2000 N m s; a shift 0.12 s; the body's contacts 400 N/m and 40 N s/m per kg, friction 0.5; walls' friction 0.3.
+2000 N m s; the body's contacts 400 N/m and 40 N s/m per kg, friction 0.5; walls' friction 0.3.
 
 ## Not yet
 
 The steering's force from the longitudinal forces (the scrub radius) and the load (the axis's inclination and
 caster), and at a standstill; the axis's geometry as the wheel turns and moves. The differentials' locking (`POWER`,
-`COAST`, `PRELOAD`) checked against more cars, the centre's of four-wheel drive; the electronic differential lock
-(`[EDL]`); `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `FALLOFF_SPEED`; tires that heat, cool and wear in a drive; the wings'
-height tables and angle changes; `PACKER_RANGE`; the hubs' inertia; the shifts' times (`CHANGE_UP_TIME`); the depth of the ABS
+`COAST`, `PRELOAD`) checked against more cars, the centre's of four-wheel drive; `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `FALLOFF_SPEED`; tires that heat, cool and wear in a drive; the wings'
+height tables and angle changes; `PACKER_RANGE`; the hubs' inertia; the limiter's `LIMITER_HZ`; the window an H-pattern shifter needs (`VALID_SHIFT_RPM_WINDOW`); the depth of the ABS
 cycle checked again with these tires; fuel use; damage.

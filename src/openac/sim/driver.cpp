@@ -394,11 +394,11 @@ void Driver::decide(const CarSim& car) {
     if (waits && v < 1) gas = 0, brake = std::max(brake, 0.5);
     // Gone round: stop.
     if (v > 3 && std::fabs(std::atan2(vy, vx)) > rad(45)) gas = 0, brake = 1;
-    // A shift down: the engine brought up to the gear's revs while the clutch is out.
-    if (since_shift_ < 0.16 && shifted_ < 0 && s.gear > 0 && s.rpm() < limits_.rpm(v, s.gear)) gas = std::max(gas, 0.7);
+    // A shift down in a car without a blip of its own: the engine brought up to the gear's revs while out of gear.
+    if (spec.shift.blip_level <= 0 && since_shift_ < s.shift_time + 0.04 && shifted_ < 0 && s.gear > 0 && s.rpm() < limits_.rpm(v, s.gear)) gas = std::max(gas, 0.7);
     c_.throttle = gas, c_.brake = brake, gas_was_ = gas, brake_was_ = brake;
     const double busy = std::fabs(ahead.bend) * v * v / std::max(limits_.across(v, kGravity), 1.0);
-    if (const int g = gear(car, std::max(vx, 0.0), busy); g != s.gear && since_shift_ > (s.gear < 1 ? 0.15 : 0.3)) c_.shift = shifted_ = g > s.gear ? 1 : -1, since_shift_ = 0;
+    if (const int g = gear(car, std::max(vx, 0.0), busy); g != s.gear && since_shift_ > (s.gear < 1 ? 0.15 : std::max(0.3, s.shift_time + 0.05))) c_.shift = shifted_ = g > s.gear ? 1 : -1, since_shift_ = 0;
 }
 
 } // namespace openac::sim

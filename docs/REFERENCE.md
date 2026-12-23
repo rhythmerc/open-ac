@@ -34,7 +34,8 @@ traces are the player's own, from their install, and stay out of the repository.
   The two share a clock by the log's `# epoch`.
 - **`open-ac --reference <ac.csv> --track <t> --layout <l> --car <c> --out <ours.csv> [--from s] [--to s]`**
   (src/app/reference_cli.cpp): the car placed in the pit box as the game places it, settled 2 s, then stepped with the
-  trace's pedals, steering, gear and clutch engagement as they were at each moment. It writes the same columns.
+  trace's pedals, steering and gears as they were at each moment, a paddle's shift made by our own gearbox and the
+  automatic clutch ours. It writes the same columns.
 
 ## Tests
 
@@ -50,6 +51,8 @@ traces are the player's own, from their install, and stay out of the repository.
 | `circle` | pad | the wheel at 90 degrees right; 30 km/h held 10 s, full gas 3 s, lifted 3 s, half brake: steady cornering, the differential under power and coasting |
 | `corner` | pad | 70, 100 and 40 km/h held while the steering wheel turns in at 30 degrees a second: the tires across |
 | `brakeramp` | straight | the brake pressed slowly from 120 and 70 km/h, then fully from 60: the tires along |
+| `boost` | straight | the engine held at 0.4 and 0.65 of its limit by the brake, the gas in steps: a turbo's boost |
+| `shifts` | straight | up to fourth by the paddles, then down to second off the gas: a shift's time, cut, clutch and blip |
 | `probe`, `console` | straight | checks of the inputs; `console` runs `~/.cache/open-ac-reference/console.py` each time it changes |
 
 The `pad` layout is the test ground's 400 m square of road (docs/TESTGROUND.md). `--abs` and `--tc` (`off`, the default,
@@ -137,15 +140,62 @@ this (v0.5.0) → with it. The wheels' loads are the four's mean.
 | M3 E30, `brakeramp` | 4.7 → 0.9 | | | 88 → 94 |
 | Corvette C7, `launch` | 5.2 → 2.4 | | | 109 → 153 |
 
-The MX-5's circle is farther off than it was, before its spin at full throttle too (the first 14 s: 1.2 → 1.8 km/h): ours
-gains speed at the 6% throttle that holds the game's at 30 km/h.
+## Shifts
+
+Every shift in the logs of 13 cars: out of gear for `CHANGE_UP_TIME` or `CHANGE_DN_TIME`, to a step or two of the game's (12 ms on
+the F138 for its 15, 100 on the Corvette, 260 on the MX-5, 303 on the Miata for 300; down 150 on the M3 GT2, 303 on the
+Miata). Going up the engine's speed falls at a full pedal as with the throttle shut, for `AUTO_CUTOFF_TIME`, and the
+clutch stays in unless the car has an `UPSHIFT_PROFILE` (the Elise's, the 4C's). Going down the clutch and the blip
+follow their profiles' three points. The M3 GT2 rolling at idle, its automatic clutch out, did not blip. The engine idles
+at `MINIMUM`, falling to it as ours does.
+
+## Boost
+
+`boost`, three cars, the engine held by the brake: `MAX_BOOST` × (throttle × rpm / `REFERENCE_RPM`)^`GAMMA`, the throttle
+after `throttle.lut`, up to `WASTEGATE`; two turbos' add up.
+
+| | `GAMMA` | throttle, rpm | the game | the formula |
+|---|---|---|---|---|
+| Abarth 500 | 2.5 | 0.25, 2568 | 0.081 | 0.081 |
+| | | 0.45, 2596 | 0.361 | 0.360 |
+| | | 0.25, 4089 | 0.258 | 0.258 |
+| Ferrari F40 (two) | 5 | 0.63, 3079 | 0.096 | 0.093 |
+| Glickenhaus SCG 003 (two) | 0.8 | 0.30, 2966 | 0.781 | 0.788 |
+| | | 0.40, 2960 | 0.999 | 0.990 |
+
+## The electronic differential lock
+
+`circle` from 1 s before the full throttle to 2.2 s after: the root of the mean square off the game's, without it → with it.
+
+| | yaw, rad/s | the driven wheels' ratio |
+|---|---|---|
+| McLaren MP4-12C (400 N m) | 0.438 → 0.180 | 0.91 → 0.20 |
+| Lotus Exige S (250) | 0.157 → 0.042 | 0.33 → 0.034 |
+| Alfa Giulietta QV (110) | 0.005 → 0.004 | 0.080 → 0.021 |
+| Abarth 500 (40) | 0.020 → 0.020 | 0.024 → 0.023 |
+
+Half as much torque again, twice and three times it, and other readings of the dead zone, fit the four no better.
+
+## With the shifts, the boost and the lock
+
+v0.6.0 → with them, whole runs. The replay's automatic clutch is now ours, by our engine's speed: the game's recorded
+engagement bogged our engine at launches (its law is the same). Off the test ground's pad the comparison means nothing: an
+open-loop replay that drifts far enough ends on the grass (the M3 GT2's and the Elise's `corner`, after 45 s).
+
+| | km/h | yaw, rad/s | rpm |
+|---|---|---|---|
+| MX-5, `circle` | 5.3 → 3.0 | 0.078 → 0.049 | 476 → 221 |
+| Elise, `circle` | 0.9 → 0.7 | 0.019 → 0.015 | 154 → 72 |
+| Abarth 500, `throttle` | 7.6 → 2.2 | | 537 → 107 |
+| Abarth 500, `straight` | 2.6 → 2.1 | | 244 → 86 |
+| Tatuus, `corner` | 27.1 → 2.4 | 0.326 → 0.030 | 1326 → 169 |
+| MX-5, `straight` | 0.9 → 1.6 | | 229 → 45 |
+
+The MX-5's straight was nearer before by an accident: its engine, not cut, raced at each shift and pushed the car on.
+The 0.7 km/h it lacks at the first shift is from the clutch slipping in the first second. Its part throttle is the game's (within
+0.006 g from 5% to 70% of the pedal in second gear).
 
 ## Open
 
 - **Part throttle round a turn**: ours still gains some speed the game does not (the M3 GT2 +0.04 g at 1.1 g across, the
   GT3 R +0.07).
-- **A turbo at part throttle**: the game's boost grows faster than the pedal. The Abarth 500 (`MAX_BOOST` 1.38,
-  `REFERENCE_RPM` 2000, `GAMMA` 2.5) after 2 s at each pedal: 0.003 at 5%, 0.017 at 10%, 0.054 at 20%, 0.13 at 30%
-  (1340..1770 rpm), 0.52 at 50% (2180 rpm); round the circle at 2000 rpm, 0.03 at 9% and 0.20 at 29%. Divided by
-  `MAX_BOOST` × (rpm / `REFERENCE_RPM`)^`GAMMA`, about the pedal to the power 1.6 (open-ac: the throttle after its
-  map, linearly, so several times more at small openings). Next: the rpm held by the brake while the gas steps.

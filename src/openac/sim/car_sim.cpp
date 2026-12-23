@@ -22,6 +22,7 @@ constexpr double kLockStiffness = 2000;   // N m s/rad: a differential's couplin
 // none. (Traction control, measured: the throttle back at about 0.02. ABS: the game's tire overshoots to +0.02 and it
 // brakes again past 0; ours, without its relaxation, comes back to 0 from below.)
 constexpr double kAidCaughtUp = 0.02;
+constexpr double kEdlLeast = 2; // rad/s: the slower wheel's least for the electronic differential lock (ours: no ratio at a standstill)
 // An aid switched On in a car whose files list none (docs/PHYSICS.md "Electronics").
 const AidSpec kGenericAbs{true, false, false, 0.11f, 250, 0, {}}; // (measured: a car without [ABS], On)
 const AidSpec kGenericTc{true, false, false, 0.1f, 150, 20, {}}; // (ours: every car of the game lists one)
@@ -183,7 +184,7 @@ void CarSim::place(const V3& ground_point, const V3& forward, int gear) {
     for (size_t i = 0; i < 4; ++i) s_.wheels[i].travel = rest_.travel[i / 2];
     s_.engine_omega = rad(spec_.idle_rpm * 6);
     s_.gear = std::clamp(gear, -1, int(spec_.gears.size()));
-    shift_wait_ = 0;
+    shift_wait_ = 0, since_shift_ = kNoShift, shift_way_ = 0;
 }
 
 double CarSim::spring_force(const SpringSpec& a, double travel) const {
@@ -271,7 +272,7 @@ double CarSim::engine_torque(double throttle, double rpm) {
     if (rpm >= spec_.limiter_rpm) th = 0;
     double target = 0, lag = 0.99;
     for (const TurboSpec& t : spec_.turbos) {
-        double b = t.max_boost * th * std::min(1.0, std::pow(std::max(rpm, 0.0) / std::max(1.0f, t.reference_rpm), double(t.gamma)));
+        double b = t.max_boost * std::pow(std::min(1.0, th * std::max(rpm, 0.0) / std::max(1.0f, t.reference_rpm)), double(t.gamma));
         if (t.wastegate > 0) b = std::min(b, double(t.wastegate));
         target += b;
         lag = target > s_.boost ? t.lag_up : t.lag_down;
@@ -286,12 +287,15 @@ double CarSim::engine_torque(double throttle, double rpm) {
 }
 
 void CarSim::shift_logic(const Controls& c) {
-    shift_wait_ = std::max(0.0, shift_wait_ - kStep);
+    shift_wait_ = std::max(0.0, shift_wait_ - kStep), since_shift_ += kStep;
     const int top = int(spec_.gears.size());
     auto set = [&](int g) {
         if (g == s_.gear || g > top || g < -1) return;
-        s_.gear = g;
-        shift_wait_ = CarSim::kShiftTime;
+        shift_way_ = g < 1 || s_.gear < 1 ? 0 : g > s_.gear ? 1 : -1;
+        shift_wait_ = s_.shift_time = shift_way_ < 0 ? spec_.shift.down_time : spec_.shift.up_time;
+        // (none from the engine's idle, the automatic clutch out already, as the game)
+        blips_ = shift_way_ < 0 && (c.auto_clutch ? auto_engagement(s_.rpm()) > 0 : spec_.shift.blip_always);
+        s_.gear = g, since_shift_ = 0;
     };
     const double v = forward_speed();
     if (c.select_gear != Controls::kKeepGear) {
@@ -329,6 +333,10 @@ std::array<double, 4> CarSim::drive_share() const {
     if (spec_.drive == CarSpec::Drive::Fwd) return {0.5, 0.5, 0, 0};
     const double f = std::clamp(double(spec_.awd_front_share), 0.0, 1.0);
     return {f / 2, f / 2, (1 - f) / 2, (1 - f) / 2};
+}
+
+double CarSim::auto_engagement(double rpm) const {
+    return std::clamp((rpm - spec_.autoclutch_min_rpm) / std::max(1.0f, spec_.autoclutch_max_rpm - spec_.autoclutch_min_rpm), 0.0, 1.0);
 }
 
 double CarSim::gear_ratio(int gear) const {
@@ -482,7 +490,9 @@ void CarSim::step(const Controls& c) {
     const std::array<double, 4> share = drive_share();
     const double ratio = gear_ratio(s_.gear);
     const double rpm = s_.rpm();
-    double engage = c.auto_clutch ? std::clamp((rpm - spec_.autoclutch_min_rpm) / std::max(1.0f, spec_.autoclutch_max_rpm - spec_.autoclutch_min_rpm), 0.0, 1.0) : 1;
+    double engage = c.auto_clutch ? auto_engagement(rpm) : 1;
+    if (shift_way_ != 0 && (c.auto_clutch || spec_.shift.clutch_always))
+        engage = std::min(engage, (shift_way_ > 0 ? spec_.shift.clutch_up : spec_.shift.clutch_down).engagement(since_shift_));
     engage = std::min(engage, 1 - std::clamp(c.clutch, 0.0, 1.0));
     if (shift_wait_ > 0 || ratio == 0) engage = 0;
     s_.clutch = engage;
@@ -490,6 +500,9 @@ void CarSim::step(const Controls& c) {
     // throttle, until the driven wheels' slip is back under kAidCaughtUp; then the throttle again, whole (docs/PHYSICS.md
     // "Electronics"). The pedal stays as pressed.
     double throttle = c.throttle;
+    // A shift's own hand on the throttle: shut going up, blown open going down (docs/PHYSICS.md "Shifts").
+    if (shift_way_ > 0 && since_shift_ < spec_.shift.cut_time) throttle = 0;
+    if (blips_) throttle = std::max(throttle, spec_.shift.blip_at(since_shift_));
     if (tc_.on && throttle > 0 && forward_speed() > tc_.min_speed) {
         if ((tc_.wait -= dt) <= 0) {
             tc_.wait = std::max(tc_.wait + tc_.period, 0.0);
@@ -589,11 +602,21 @@ void CarSim::step(const Controls& c) {
             }
         }
     } else abs_.pass = {1, 1, 1, 1}, abs_.wait = 0;
+    // The electronic differential lock: a brake on the faster of an axle's two driven wheels (docs/PHYSICS.md "Electronics").
+    std::array<double, 4> edl{};
+    if (spec_.edl.on)
+        for (size_t i = 0; i < 4; i += 2) {
+            if (share[i] <= 0) continue;
+            const double a = std::fabs(s_.wheels[i].omega), b = std::fabs(s_.wheels[i + 1].omega), slow = std::min(a, b);
+            if (slow < kEdlLeast) continue;
+            edl[a > b ? i : i + 1] = (last_clutch_torque_ >= 0 ? spec_.edl.power : spec_.edl.coast).brake(std::max(a, b) / slow - 1);
+        }
     for (size_t i = 0; i < 4; ++i) {
         const TyreSpec& t = corners_[i].axle->tyre;
         // (each front wheel MAX_TORQUE x FRONT_SHARE at the full pedal, each rear the rest: docs/PHYSICS.md)
         double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) * abs_.pass[i];
         if (i >= 2) friction += spec_.handbrake_torque * hand / 2;
+        friction += edl[i];
         if (ct[i].on) friction += t.radius * rolling_resistance(t, s_.wheels[i].load, ct[i].vx) * tyre_roll_[i];
         const double d = dt * friction / inertia[i];
         omega[i] = std::fabs(omega[i]) <= d ? 0 : omega[i] - std::copysign(d, omega[i]);

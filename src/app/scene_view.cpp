@@ -329,7 +329,7 @@ int run_scene(const SceneOptions& options) {
                 bumps_felt += std::max(bump[0], bump[1]) >= 0.03f, bumps_strong += std::max(bump[0], bump[1]) >= 0.1f;
                 surface_felt += texture > 0;
                 const std::vector<feel::WheelStep> steps = drive->take_wheel_steps();
-                kicks += shifts.update(s.gear, drive->throttle(), sim::CarSim::kShiftTime, true, {}).amplitude > 0;
+                kicks += shifts.update(s.gear, drive->throttle(), s.shift_time, true, {}).amplitude > 0;
                 int released = 0;
                 for (const feel::WheelStep& w : steps) released += w.abs_release;
                 abs_felt += abs_pulse.update(steps.empty() ? 0.0 : double(released) / double(steps.size()), frame_dt, true, {}) > 0;

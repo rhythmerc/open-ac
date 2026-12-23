@@ -23,6 +23,7 @@ namespace {
 struct Trace {
     std::map<std::string, size_t> column;
     std::vector<std::vector<double>> rows;
+    bool auto_clutch = false; // the game's aid was on (the header's "aids")
     double at(size_t row, const char* name) const {
         const auto c = column.find(name);
         return c == column.end() ? 0 : rows[row][c->second];
@@ -36,6 +37,7 @@ std::optional<Trace> read_trace(const std::string& path) {
     std::string line;
     bool header = true;
     while (std::getline(f, line)) {
+        if (line.find("auto clutch 1") != std::string::npos) t.auto_clutch = true;
         if (line.empty() || line[0] == '#') continue;
         std::stringstream s(line);
         std::string cell;
@@ -114,12 +116,33 @@ int reference_replay(const ReferenceOptions& opt) {
     while (row + 1 < trace->rows.size() && trace->at(row + 1, "t") <= opt.from) ++row;
     const double begin = std::max(opt.from, trace->at(0, "t"));
     sim::Controls c;
-    c.auto_shift = false, c.auto_clutch = false;
+    c.auto_shift = false, c.auto_clutch = trace->auto_clutch;
+    int shifting = 0;
+    // In neutral at a row: +1 or -1 when from one gear to the next in CHANGE_UP_TIME or CHANGE_DN_TIME.
+    auto paddle = [&](size_t r) {
+        const auto gear = [&](size_t i) { return int(std::lround(trace->at(i, "gear"))) - 1; };
+        size_t a = r, b = r;
+        while (a > 0 && gear(a) == 0) --a;
+        while (b + 1 < trace->rows.size() && gear(b) == 0) ++b;
+        const int way = gear(b) - gear(a);
+        const double out = trace->at(b, "t") - trace->at(a, "t"), time = way > 0 ? spec.shift.up_time : spec.shift.down_time;
+        return gear(a) > 0 && gear(b) > 0 && std::abs(way) == 1 && std::fabs(out - time) < 0.02 ? way : 0;
+    };
     auto inputs = [&](size_t r) {
         c.throttle = trace->at(r, "gas"), c.brake = trace->at(r, "brake");
         c.steer = trace->at(r, "steer");                        // (the steering wheel's turn over the car's lock)
         c.select_gear = int(std::lround(trace->at(r, "gear"))) - 1; // (the game's: 0 reverse, 1 neutral, 2 first)
-        c.clutch = 1 - trace->at(r, "clutch");                  // (the game's: its engagement)
+        // The clutch: with the game's automatic one, ours by the same law (a recorded engagement knows nothing of our
+        // engine's speed, and a launch's bogs it); else the pedal, from the game's engagement.
+        c.clutch = trace->auto_clutch ? 0 : 1 - trace->at(r, "clutch");
+        // A paddle's shift, out of gear for the car's own time: made as ours, with its throttle cut, clutch
+        // and blip (the blip is in the trace's gas too).
+        c.shift = 0;
+        const int way = c.select_gear == 0 ? paddle(r) : 0;
+        if (way != 0 || (shifting != 0 && c.select_gear == 0)) {
+            if (shifting == 0) c.shift = way;
+            shifting = way != 0 ? way : shifting, c.select_gear = sim::Controls::kKeepGear;
+        } else shifting = 0;
         // The game's tires as warm as they were: its grip goes by their core for the most part, and by their tread.
         for (int w = 0; w < 4; ++w) {
             const auto of = [&](const char* name) { return trace->at(r, (name + std::to_string(w)).c_str()); };

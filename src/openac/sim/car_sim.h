@@ -59,6 +59,7 @@ struct CarState {
     double engine_omega = 0;    // rad/s
     int gear = 0;               // -1 reverse, 0 neutral, 1.. forward
     double clutch = 0;          // engagement 0..1
+    double shift_time = 0;      // s the last shift is out of gear, the gear it goes to already in `gear`
     double boost = 0;
     double time = 0;
     double steering_torque = 0; // N m at the steering wheel from the front tires' aligning, + turning it right
@@ -96,7 +97,6 @@ public:
     // constant of kPinTime (s), by a force at most its weight. On a slope it creeps downhill at the slope's pull × that
     // time (8 mm/s on 20%); the engine's drive or a hit lets it go.
     static constexpr double kPinSpeed = 0.1, kPinTime = 0.004;
-    static constexpr double kShiftTime = 0.12; // s with the clutch out at a shift
     static constexpr double kSpentRevs = 0.99; // of the engine's top rpm: where the automatic gearbox shifts up whatever UP says
     CarSim(CarSpec spec, const Ground& ground);
 
@@ -177,6 +177,7 @@ private:
     void tyre_force(const TyreSpec& t, double dx, double dy, double sx, double sy, double& fx, double& fy) const;
     void shift_logic(const Controls& c);
     std::array<double, 4> drive_share() const; // each wheel's share of the drive
+    double auto_engagement(double rpm) const;  // the automatic clutch's, by the engine's speed
     double gear_ratio(int gear) const;         // engine turns to a wheel's, the final drive in it; 0 in neutral
     double gear_rpm(int gear) const;           // the engine's rpm the car's speed over the ground makes in a gear
     double wheel_rpm(int gear) const;          // the one the driven wheels' spin makes
@@ -188,7 +189,11 @@ private:
     std::array<bool, 12> body_was_touching_{}; // each body point, the step before
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
-    double shift_wait_ = 0;
+    static constexpr double kNoShift = 1e9;
+    double shift_wait_ = 0;              // s still out of gear
+    double since_shift_ = kNoShift;      // s from the last shift's start
+    bool blips_ = false;                 // the last shift down blows the throttle open
+    int shift_way_ = 0;                  // +1 up, -1 down; 0 from neutral or reverse
     double top_rpm_ = 0; // the limiter, or where the torque has all but died before it
     double last_clutch_torque_ = 0; // N m the clutch carried the step before (+ the engine driving)
     // An aid at work: its slip ratio limit, how often it decides, and what it decided last (ABS: each wheel's brake let

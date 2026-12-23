@@ -109,6 +109,23 @@ struct Kinematics {
 };
 Kinematics suspension_kinematics(const AxleSpec& a, double rack = 0); // (`rack`: the most the rack moves each way, m)
 
+// How a shift goes (drivetrain.ini [GEARBOX], [AUTOCLUTCH], [AUTOBLIP]; docs/PHYSICS.md "Shifts"), in seconds from its start.
+struct ShiftSpec {
+    float up_time = 0.12f, down_time = 0.12f; // out of gear
+    float cut_time = 0;                       // the throttle shut at a shift up; 0: not
+    // The automatic clutch at a shift: let out until the first time, held out to the second, in again by the third.
+    struct Profile {
+        bool on = false;
+        std::array<float, 3> at{};
+        double engagement(double t) const;
+    } clutch_up, clutch_down;
+    // The throttle at a shift down: up to blip_level by the first time, held to the second, shut by the third.
+    std::array<float, 3> blip{};
+    float blip_level = 0;
+    bool clutch_always = false, blip_always = false; // the car's own, whatever the player's clutch (FORCED_ON, ELECTRONIC)
+    double blip_at(double t) const;
+};
+
 struct TurboSpec {
     float max_boost = 0, wastegate = 0, reference_rpm = 3000, lag_up = 0.99f, lag_down = 0.99f, gamma = 1;
 };
@@ -125,6 +142,16 @@ struct AidSpec {
     float rate_hz = 0;      // RATE_HZ: how often it decides
     float min_speed_kmh = 0; // MIN_SPEED_KMH (traction control): it acts only above it
     std::vector<float> levels; // CURVE's table: a level's slip ratio limit, by level (none: SLIP_RATIO_LIMIT alone)
+};
+
+// The electronic differential lock ([EDL]): a brake on the faster of an axle's two driven wheels, growing with how much
+// faster it turns (0: the same, 1: twice the slower's speed) from none at the dead zone to all of its torque at the most.
+struct EdlSpec {
+    bool on = false; // PRESENT and ACTIVE
+    struct Side {
+        float dead_zone = 0, max_spin = 1, torque = 0; // -, -, N m
+        double brake(double faster) const;
+    } power, coast;
 };
 
 struct DiffSpec {
@@ -168,10 +195,12 @@ struct CarSpec {
     DiffSpec diff_front, diff_rear, diff_centre; // each driven axle's differential ([DIFFERENTIAL] on a car of one), the centre's
     float centre_ramp_torque = 0, centre_max_torque = 0;
     AidSpec abs, traction_control; // electronics.ini
+    EdlSpec edl;
     std::vector<float> gears;                // forward, first gear first
     float reverse = -3.5f, final_drive = 4;
     float clutch_max_torque = 400, gearbox_inertia = 0.02f;
     float autoclutch_min_rpm = 1200, autoclutch_max_rpm = 2000;
+    ShiftSpec shift;
     float shift_up_rpm = 0, shift_down_rpm = 0; // [AUTO_SHIFTER]; 0: from the limiter and idle
     // Brakes.
     float brake_max_torque = 2000, brake_front_share = 0.65f, handbrake_torque = 0;

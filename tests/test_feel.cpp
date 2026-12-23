@@ -362,8 +362,8 @@ TEST(feel_shift_kick) {
     feel::ShiftWatch w;
     feel::ShiftKickSettings s;
     CHECK(w.update(1, 1, 0.12, true, s).amplitude == 0); // (the first seen)
-    const feel::ShiftKick up = w.update(2, 1, sim::CarSim::kShiftTime, true, s);
-    CHECK(std::fabs(up.amplitude - s.strength * s.most) < 1e-6f && up.delay == sim::CarSim::kShiftTime);
+    const feel::ShiftKick up = w.update(2, 1, 0.26, true, s);
+    CHECK(std::fabs(up.amplitude - s.strength * s.most) < 1e-6f && up.delay == 0.26);
     CHECK(w.update(2, 1, 0.12, true, s).amplitude == 0); // (no change)
     const feel::ShiftKick coasting = w.update(3, 0, 0.12, true, s);
     CHECK(std::fabs(coasting.amplitude - s.strength * s.most * s.coasting) < 1e-6f);

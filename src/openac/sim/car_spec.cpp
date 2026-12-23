@@ -13,6 +13,23 @@
 
 namespace openac::sim {
 
+double ShiftSpec::Profile::engagement(double t) const {
+    if (!on || t >= at[2]) return 1;
+    if (t < at[0]) return 1 - t / at[0];
+    return t < at[1] ? 0 : (t - at[1]) / (at[2] - at[1]);
+}
+
+double EdlSpec::Side::brake(double faster) const {
+    if (faster <= dead_zone) return 0;
+    return torque * std::clamp((faster - dead_zone) / std::max(1e-3, double(max_spin) - dead_zone), 0.0, 1.0);
+}
+
+double ShiftSpec::blip_at(double t) const {
+    if (t >= blip[2]) return 0;
+    if (t < blip[0]) return blip_level * t / blip[0];
+    return t < blip[1] ? blip_level : blip_level * (blip[2] - t) / (blip[2] - blip[1]);
+}
+
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -394,6 +411,29 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         }
         r.opt("CLUTCH", "MAX_TORQUE", c.clutch_max_torque);
         r.opt("GEARBOX", "INERTIA", c.gearbox_inertia);
+        auto seconds = [&](const std::string& section, const char* key, float& to) {
+            if (const auto v = ini.number(section, key)) to = std::clamp(*v / 1000, 0.0f, 5.0f);
+        };
+        seconds("GEARBOX", "CHANGE_UP_TIME", c.shift.up_time);
+        seconds("GEARBOX", "CHANGE_DN_TIME", c.shift.down_time);
+        seconds("GEARBOX", "AUTO_CUTOFF_TIME", c.shift.cut_time);
+        auto points = [&](const std::string& section, std::array<float, 3>& at) {
+            if (!ini.number(section, "POINT_2")) return false;
+            for (int i = 0; i < 3; ++i) {
+                seconds(section, ("POINT_" + std::to_string(i)).c_str(), at[size_t(i)]);
+                if (i > 0) at[size_t(i)] = std::max(at[size_t(i)], at[size_t(i - 1)]);
+            }
+            return true;
+        };
+        auto profile = [&](const char* key, ShiftSpec::Profile& p) {
+            const std::string name = ini.get("AUTOCLUTCH", key).value_or("NONE");
+            p.on = name != "NONE" && points(name, p.at);
+        };
+        profile("UPSHIFT_PROFILE", c.shift.clutch_up);
+        profile("DOWNSHIFT_PROFILE", c.shift.clutch_down);
+        c.shift.clutch_always = ini.number("AUTOCLUTCH", "FORCED_ON", 0) != 0;
+        c.shift.blip_always = ini.number("AUTOBLIP", "ELECTRONIC", 0) != 0;
+        if (points("AUTOBLIP", c.shift.blip)) r.opt("AUTOBLIP", "LEVEL", c.shift.blip_level);
         r.opt("AUTOCLUTCH", "MIN_RPM", c.autoclutch_min_rpm);
         r.opt("AUTOCLUTCH", "MAX_RPM", c.autoclutch_max_rpm);
         r.opt("AUTO_SHIFTER", "UP", c.shift_up_rpm);
@@ -424,6 +464,15 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         };
         aid("ABS", c.abs);
         aid("TRACTION_CONTROL", c.traction_control);
+        if (ini.has("EDL")) {
+            c.edl.on = ini.number("EDL", "PRESENT", 0) != 0 && ini.number("EDL", "ACTIVE", 0) != 0;
+            auto side = [&](const std::string& way, EdlSpec::Side& s) {
+                r.opt("EDL", ("DEAD_ZONE_" + way).c_str(), s.dead_zone);
+                r.opt("EDL", ("MAX_SPIN_" + way).c_str(), s.max_spin);
+                r.opt("EDL", ("BRAKE_TORQUE_" + way).c_str(), s.torque);
+            };
+            side("POWER", c.edl.power), side("COAST", c.edl.coast);
+        }
     }
     {
         const ac::AcIni ini = ini_of("aero.ini");

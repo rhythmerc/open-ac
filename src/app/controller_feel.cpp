@@ -68,7 +68,7 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
                                                       : feel::ScrapeFeel{};
     // The drivetrain: a gear gone in (felt as the clutch takes hold), and the share of the frame's steps the ABS let a
     // brake go.
-    const feel::ShiftKick kick = shift_.update(car ? car->gear : 0, drivetrain.throttle, sim::CarSim::kShiftTime,
+    const feel::ShiftKick kick = shift_.update(car ? car->gear : 0, drivetrain.throttle, car ? car->shift_time : 0,
                                                drivetrain.shift_on && car, drivetrain.shift);
     int released = 0;
     for (const feel::WheelStep& w : road.steps) released += w.abs_release;

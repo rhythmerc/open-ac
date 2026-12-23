@@ -1,7 +1,7 @@
 #pragma once
 // The drivetrain felt through the controllers (docs/FEEL.md), automatic gearbox or manual:
 // - the shift kick: a gear going in, from one forward gear to another, as a short knock on both hands as the clutch
-//   takes hold again (CarSim::kShiftTime after the shift), firmer under throttle (more of the engine's torque coming
+//   takes hold again (CarState::shift_time after the shift), firmer under throttle (more of the engine's torque coming
 //   back at once). Into or out of neutral and reverse: none.
 // - the ABS pulse: the ABS letting a wheel's brake go (CarSim::abs_releasing), as regular knocks on the brake's hand
 //   (the left: its trigger brakes), as strong as how much of the time it does.
