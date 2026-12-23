@@ -338,11 +338,12 @@ TEST(light_exposure) {
     near_to(t.shader_curve_at(0, false), 0, 1e-6), near_to(t.shader_curve_at(0.75f, false), 0.75, 1e-6);
     t.night.curve = Curve::Aces;
     near_to(t.shader_curve_at(0.5f, true), 5, 1e-5);
-    // The shader has the day's and the night's from the start, whatever the time: none made as dusk comes.
+    // The shader has the day's alone by day, the night's with it from the first of the dusk.
     t.night.curve = Curve::Agx;
-    CHECK(t.curves_needed() == 12);
+    CHECK(t.curves_at(0, true) == 4 && t.curves_at(0.01f, true) == 12 && t.curves_at(1, true) == 12);
+    CHECK(t.curves_at(0, false) == 12); // (without the day's exposure, the night's set all day)
     t.night.curve = Curve::None;
-    CHECK(t.curves_needed() == 4);
+    CHECK(t.curves_at(0, true) == 4 && t.curves_at(1, true) == 4);
     t = {};
     // The reflection map the way the head looks, and the player's Tonemapping's curves unless chosen: Filmic's ACES, its toe gone as the night comes; Neutral's
     // white held.
@@ -351,7 +352,7 @@ TEST(light_exposure) {
     CHECK(film.curve == Curve::Aces && film.night.curve == Curve::AcesNight && neutral.curve == Curve::White && neutral.night.curve == Curve::White);
     near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
     near_to(film.shader_curve_at(0, false), 0, 1e-6), near_to(film.shader_curve_at(0.5f, false), -1.5, 1e-6);
-    CHECK(t.curves_needed() == (2 | 4 | 32)); // (the player's other choice too: at once in a drive)
+    CHECK(film.curves_at(0, true) == 4 && film.curves_at(0.5f, true) == (4 | 32) && neutral.curves_at(0, true) == 2 && neutral.curves_at(1, true) == 2);
     light::ExposureTuning by_hand;
     by_hand.night.curve = Curve::None, by_hand.curve = Curve::Agx;
     CHECK(by_hand.toned(true) == by_hand);

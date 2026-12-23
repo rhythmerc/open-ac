@@ -1834,7 +1834,9 @@ void Drive::expose() {
     const bool follows = exposure_by_day_ + exposure_by_night_ > 0;
     const light::ExposureTuning tuning = light_levels_.exposure.toned(look_.filmic);
     light_.exposure_curve = look_.linear && weather_ ? tuning.shader_curve_at(night_, look_.exposure) : 0.0f;
-    light_.may_curves = look_.linear && weather_ ? light_levels_.exposure.curves_needed() : 0;
+    const bool curved = look_.linear && weather_;
+    light_.may_curves = curved ? tuning.curves_at(night_, look_.exposure) : 0;
+    light_.next_curves = curved ? tuning.curves_at(night_ > 0 ? 0.0f : 1.0f, look_.exposure) : 0;
     light_.exposure_hue = tuning.hue;
     light_.exposure = follows && exposure_.met() ? std::exp2(exposure_.stops()) : light_.exposure_curve != 0 ? 1.0f : 0.0f;
 }

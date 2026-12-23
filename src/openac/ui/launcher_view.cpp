@@ -208,7 +208,7 @@ bool LauncherView::State::bind() {
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"traffic_fill", &traffic_fill}, {"traffic_density", &traffic_density}, {"lanes_line", &lanes_line},
         {"traffic_query", &traffic_query}, {"st_account", &st_account}, {"st_name", &st_name},
         {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"jobs_label", &jobs_label},
-        {"jobs_share", &jobs_share}, {"jobs_line", &jobs_line}, {"car_status", &car_status}, {"track_status", &track_status},
+        {"jobs_share", &jobs_share}, {"shaders_share", &shaders_share}, {"jobs_line", &jobs_line}, {"car_status", &car_status}, {"track_status", &track_status},
         {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
@@ -222,7 +222,7 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
     ok &= c.Bind("to_pack_n", &to_pack_n);
     for (const auto& [name, to] : {std::pair{"jobs_open", &jobs_open}, std::pair{"jobs_bar", &jobs_bar}, std::pair{"jobs_finished", &jobs_finished},
-                                   std::pair{"jobs_any", &jobs_any}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
+                                   std::pair{"jobs_any", &jobs_any}, std::pair{"shaders_on", &shaders_on}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
                                    std::pair{"drive_tip", &drive_tip}, std::pair{"hint_pack", &hint_pack}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
                                    std::pair{"cf_short", &cf_short}, std::pair{"models_go", &models_go}})
         ok &= c.Bind(name, to);
@@ -1683,6 +1683,13 @@ void LauncherView::set_progress(const std::string& line, float share) {
     s_->dirty();
 }
 
+void LauncherView::set_shaders(float share) {
+    const Rml::String text = std::to_string(int(std::clamp(share, 0.0f, 1.0f) * 100)) + "%";
+    if (s_->shaders_on == (share >= 0) && s_->shaders_share == text) return;
+    s_->shaders_on = share >= 0, s_->shaders_share = text;
+    s_->dirty();
+}
+
 void LauncherView::set_notice(const std::string& text) { s_->notice = text, s_->dirty(); }
 
 void LauncherView::resize(int width, int height, float dp) {
@@ -1822,7 +1829,7 @@ bool LauncherView::update() {
     const auto shown = std::find_if(heads.begin(), heads.end(), [](Rml::Element* h) { return h->IsVisible() && h->GetClientWidth() > 0; });
     if (Rml::Element* head = shown == heads.end() ? nullptr : *shown) {
         const std::string holds = std::string(s.v_screen) + (s.hs_on ? "h" : "") + (s.up_item.empty() ? "" : "u") + (s.jobs_label.empty() ? "" : "j") +
-                                  (s.jobs_any ? "J" : "") + (s.ol_in ? "o" : "") + (s.ol_host ? "O" : "") + std::to_string(int(head->GetClientWidth()));
+                                  (s.jobs_any ? "J" : "") + (s.shaders_on ? "S" : "") + (s.ol_in ? "o" : "") + (s.ol_host ? "O" : "") + std::to_string(int(head->GetClientWidth()));
         int tight = holds == s.head_for ? s.head_tight : 0;
         const bool panel = head->IsClassSet("panel-head");
         float need = 0;

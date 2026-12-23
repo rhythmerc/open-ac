@@ -211,6 +211,19 @@ Still to come: the race's grid shown in the lobby (where the players start: Fron
 Its own process keeps a drive's memory and failures out of the launcher, and on Android SDL runs one activity a process.
 A drive tells the launcher its stage on standard output (src/app/launched.h).
 
+### Building shaders
+
+The Quest's GPU driver takes about 13 seconds to build the shaders a drive draws the eyes with, and keeps nothing between
+runs. The launcher builds them while the player chooses (`src/app/shader_builder.h`: a thread and a GPU device of their own), its header
+saying Building shaders with a bar. Drive pressed sooner: the starting screen says the same until they are done, with Cancel.
+
+- They go into `shaders.cache` in the app's own storage, which the drive's device reads its pipelines from (the engine's
+  `GpuOptions::pipeline_cache`; `--shader-cache <file> | off`). `shaders.cache.built` says what it was built for: the shaders of this
+  build, the samples a pixel, the Tonemapping and the system's build (whose GPU driver may be another). The same: nothing is built.
+- Three sets: Enhanced by day, by dusk and night, and Vanilla. A drive makes what it lacks itself, as before, and keeps it there too.
+- On a PC the drivers keep their own.
+- Pictures: `--panel --shaders-share <percent>` with `--screen car` or `starting`.
+
 ## Without it
 
 - A drive named on the command line starts straight away: `open-ac --track <folder> --car <folder> ...`.

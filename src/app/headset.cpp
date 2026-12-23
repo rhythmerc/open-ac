@@ -1065,6 +1065,7 @@ std::optional<Headset> open_headset(const HeadsetOptions& opt, bool drive) {
     go.xr_multiview = true; // both modes on the same device: only the passes differ
     go.msaa = opt.msaa;
     go.anisotropy = opt.anisotropy;
+    go.pipeline_cache = opt.shader_cache;
     Headset h;
     h.gpu = gr::GpuContext::create(nullptr, go);
     if (!h.gpu || !h.gpu->xr()) {

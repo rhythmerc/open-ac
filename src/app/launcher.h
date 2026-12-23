@@ -55,6 +55,7 @@ struct LauncherOptions {
     // open-ac's update made up for the picture (docs/UPDATES.md): "offered", "going", "ready", "allow", "room",
     // "failed", "new"; Settings' "current", "checking", "offline".
     std::string update_state;
+    float shaders_share = -1; // the headset's shaders being built, made up for the picture: percent (below 0: not)
     // A lobby made up for the picture (docs/LAUNCHER.md "Online"): the host's "host" (before it is open), "opening",
     // "open" (four players in), "open-alone"; a guest's "typing" (five characters in), "joining", "failed", "joined",
     // "newer" and "older" (the host's open-ac another version: docs/UPDATES.md "Lobbies").

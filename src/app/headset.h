@@ -33,6 +33,7 @@ struct DriveOptions;
 struct HeadsetOptions {
     int views = 2;          // 2: multiview, one pass; 1: a pass per eye
     int msaa = 2;           // 1, 2, 4 or 8 samples, resolved into the headset's image
+    std::string shader_cache; // a file the GPU's pipelines are kept in between runs (GpuOptions::pipeline_cache); empty: none
     int anisotropy = 4;     // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     double loading_hold = 0; // the loading screen kept at least so many seconds (to look at it)
     bool record_races = true; // races kept as driven (DriveOptions::races)

@@ -42,6 +42,7 @@
 #include "openac/render/rain_drops.h"
 #include "openac/render/windscreen.h"
 
+#include <atomic>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -236,6 +237,7 @@ struct Lighting {
     // this drive, their code left out (a frame that has them all the same is drawn with it, made again).
     bool may_wet = true, may_haze = true;
     int may_curves = 0; // the exposure's curves (light::ExposureTuning::Curve) it can have, 1 << each; 32: ACES without its toe
+    int next_curves = 0; // those it will have when day or night comes: its shaders kept ready beside (none made then: no hitch)
 };
 
 // The eyes' shader's switches (forward.frag's specialization constants), from the drive's settings
@@ -436,6 +438,15 @@ public:
     void set_specialized(bool on) { specialized_ = on; }
     ShaderSwitches switches_for(const Lighting& light) const;
     const ShaderSwitches& switches() const { return switches_; }
+    // For making them ahead of a drive (app/shader_builder.h), into the device's pipeline cache: the eyes' shaders and
+    // pipelines for these made and let go. And who watches it: each pipeline made counted, none made once stopped.
+    bool build_switches(const ShaderSwitches& s);
+    struct BuildWatch {
+        std::atomic<int> made{0};
+        std::atomic<bool> stop{false};
+    };
+    static void set_build_watch(BuildWatch* watch); // (one renderer at a time; null: none)
+    static uint64_t shaders_id();                   // of the eyes' shaders in this build: another where any has changed
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
     int lit_draws() const { return lit_draws_; }
@@ -844,6 +855,14 @@ private:
     ShaderSwitches switches_;   // those of eye_shaders_
     bool specialized_ = true;   // set_specialized's
     bool specialize(const ShaderSwitches& s); // the eyes' shaders and pipelines made for these (false: kept as they were)
+    // Those the drive comes to next (Lighting::next_curves), made beside the ones in use: specialize takes them at once.
+    struct {
+        EyeShaders shaders;
+        EyeSet set;
+        ShaderSwitches switches;
+        bool tried = false; // (for these switches: not again each frame where they cannot be made)
+    } ready_;
+    void keep_ready(const Lighting& light);
     bool low_forms_ = true;    // set_low_forms's
     bool ground_bound_ = false; // the eyes' pass has its ground pipelines bound
     bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);

@@ -70,7 +70,11 @@
 		<button class="link danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button>
 	</div>
 	<div class="grow"/>
-	<div class="dl-chip" data-if="st_reading">
+	<div class="dl-chip" data-if="shaders_on">
+		<p>Building shaders</p>
+		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="shaders_share"/></div>
+	</div>
+	<div class="dl-chip" data-if="st_reading &amp;&amp; !shaders_on">
 		<p>Reading your Steam library</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="st_read_share"/></div>
 	</div>

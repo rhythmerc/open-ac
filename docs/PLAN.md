@@ -311,6 +311,12 @@ registers; their instructions 14% fewer in an Enhanced dry drive, 24% fewer in a
 1824 -> 1618, its texture reads 58 -> 46); the tile form's 24 registers go to 16 (4 -> 6 waves). The picture the same
 to the pixel on and off; the Quest's time to be measured.
 
+**Kept between runs, and a set for the day** (2026-12-22). The curves the light is bent by (expose.glsl's `kCurves`) cost the eyes' pass
+even where they are not used: with the night's and the other Tonemapping's carried all day, 0.6 ms on the Quest. The day now has its
+own alone, and the dusk's and night's set is made beside it as the drive loads (Lighting::next_curves, ForwardRenderer::keep_ready),
+taken in one frame as dusk comes. Pipelines come from a file between runs (docs/LAUNCHER.md "Building shaders"): on the Quest a
+drive's first shaders 6.1 s without it, 0.07 to 0.08 s with; a change of Lighting in a drive 4.1 s against 0.05.
+
 **The plain form** (2026-12-21). Where a pass draws without lights (by day; by night the draws no light reaches), the
 opaque meshes whose material mirrors nothing (MeshSurface::fresnel_max 0), dry, are drawn in a form without the
 reflection's code (forward.frag PLAIN), the track's and the cars', after the rest of the opaque (the least of the

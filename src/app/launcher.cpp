@@ -4,6 +4,7 @@
 #include "args_file.h"
 #include "launcher_lobby.h"
 #include "launcher_update.h"
+#include "shader_builder.h"
 #include "openac/launcher/online.h"
 #include "drive.h"
 #include "launched.h"
@@ -749,7 +750,8 @@ int write_shot(const LauncherOptions& o) {
         if (!o.manager || o.screen == "folder" || o.screen == "headset" || o.screen == "reading") view->show(screen_of(o.screen));
         if (o.screen.starts_with("settings-")) view->show_settings_tab(o.screen.substr(9)); // (settings-picture, -wheel, -general)
         if (!o.lobby_state.empty()) made_up_lobby(*view, o.lobby_state, s, o.screen);
-        view->set_progress("Reading the track and the car", 0.6f);
+        view->set_progress(o.shaders_share >= 0 ? "Building shaders" : "Reading the track and the car", o.shaders_share >= 0 ? o.shaders_share / 100 : 0.6f);
+        view->set_shaders(o.shaders_share / 100);
         size_t clicked = 0;
         bool hovered = !o.hover, wheeled = !o.wheel;
         for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered || !wheeled;) { // until everything asked for is in
@@ -926,8 +928,25 @@ int run_launcher(const LauncherOptions& o) {
         // open-ac's update (docs/UPDATES.md): the Quest's app and open-ac Manager.
         LauncherUpdate update(o.manager);
         LauncherView::Actions actions;
+        // The headset drive's shaders, built while the player chooses; a drive asked for sooner waits for them (its
+        // arguments, the lobby's, here).
+        ShaderBuilder shaders;
+        int shaders_shown = -100;
+        std::optional<std::vector<std::string>> waiting_drive;
+#if defined(SDL_PLATFORM_ANDROID)
+        {
+            const std::vector<std::string> args = saved_args();
+            const std::string msaa = value_of(args, "--msaa");
+            shaders.start(shader_cache_file(), msaa.empty() ? 2 : std::atoi(msaa.c_str()), value_of(args, "--tonemapping") != "neutral");
+        }
+#endif
         // A drive of the session; `online`, the lobby's arguments when it starts one (a guest's session is the host's).
         const auto start_drive = [&](const std::vector<std::string>& online) {
+            if (shaders.busy()) {
+                waiting_drive = online;
+                view->set_progress("Building shaders", shaders.share()), view->show(LauncherView::Screen::Starting);
+                return;
+            }
             launcher::Session s = view->session();
             s.folder = session.folder;
             if (online.empty() || view->online() == "host") session = s, save_session(s); // (a guest's isn't its own to keep)
@@ -964,7 +983,7 @@ int run_launcher(const LauncherOptions& o) {
 #if defined(SDL_PLATFORM_ANDROID)
         lobby.come_back(); // (back from the headset's drive: into its lobby again)
 #endif
-        actions.cancel = [&] { drive.end(), view->leave_starting(); };
+        actions.cancel = [&] { waiting_drive.reset(), drive.end(), view->leave_starting(); };
         actions.update_look = [&] { update.look(); };
         actions.update_download = [&] { update.download(); };
         actions.update_cancel = [&] { update.cancel(); };
@@ -1285,6 +1304,19 @@ int run_launcher(const LauncherOptions& o) {
                     const float t = 1 - std::exp(-float(double(SDL_GetTicksNS() - stage_since) / 1e9) / 4);
                     const bool starting = stage == "starting";
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
+                }
+            }
+            // The shaders' building.
+            {
+                const float share = shaders.building() ? shaders.share() : -1;
+                if (int(share * 100) != shaders_shown) {
+                    shaders_shown = int(share * 100), idle = 0;
+                    view->set_shaders(share);
+                    if (waiting_drive && share >= 0) view->set_progress("Building shaders", share);
+                }
+                if (waiting_drive && !shaders.busy()) {
+                    const std::vector<std::string> online = std::move(*waiting_drive);
+                    waiting_drive.reset(), start_drive(online);
                 }
             }
             // The update's news.

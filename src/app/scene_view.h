@@ -67,6 +67,7 @@ struct SceneOptions {
     openac::sim::PadSteeringOptions pad_steering; // DriveOptions::pad_steering
     int stick_assist = 50;                        // DriveOptions::stick_assist
     int msaa = 4;
+    std::string shader_cache; // HeadsetOptions::shader_cache
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     bool dark_shadows = false; // drawn while the sun gives no light too (render::ShadowOptions::skip_dark off)

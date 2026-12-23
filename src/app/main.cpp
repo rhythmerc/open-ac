@@ -355,6 +355,7 @@
 #include "net_check_cli.h"
 #include "rain_sound_cli.h"
 #include "scene_view.h"
+#include "shader_builder.h"
 #include "sound_from.h"
 
 #include "base/app_identity.h"
@@ -763,6 +764,7 @@ int main(int argc, char** argv) {
         else if (a == "--pack-state" && i + 1 < argc) launcher.pack_state = argv[++i];
         else if (a == "--sheet" && i + 1 < argc) launcher.sheet = argv[++i];
         else if (a == "--lobby-state" && i + 1 < argc) launcher.lobby_state = argv[++i];
+        else if (a == "--shaders-share" && i + 1 < argc) launcher.shaders_share = float(std::atof(argv[++i]));
         else if (a == "--update-state" && i + 1 < argc) launcher.update_state = argv[++i];
         else if (a == "--wheel" && i + 1 < argc) {
             auto& w = launcher.wheel.emplace();
@@ -1030,6 +1032,7 @@ int main(int argc, char** argv) {
         else if (a == "--compositor-sharpen" && i + 1 < argc) headset.compositor_sharpen = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
+        else if (a == "--shader-cache" && i + 1 < argc) scene.shader_cache = headset.shader_cache = argv[++i];
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
         else if (a == "--foveation" && i + 1 < argc) headset.foveation = std::atoi(argv[++i]);
         else if (a == "--space-warp") headset.space_warp = true;
@@ -1181,7 +1184,7 @@ int main(int argc, char** argv) {
         } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
-            a != "--headset" && a != "--steam-state" && a != "--lobby-state" && a != "--update-state")
+            a != "--headset" && a != "--steam-state" && a != "--lobby-state" && a != "--update-state" && a != "--shaders-share")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);
@@ -1262,6 +1265,8 @@ int main(int argc, char** argv) {
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
         d.torque_levels = true; // (the controllers' steering push)
+        if (headset.shader_cache.empty()) headset.shader_cache = openac::app::shader_cache_file();
+        if (headset.shader_cache == "off") headset.shader_cache.clear();
         headset.shot = shot;
         headset.shot_frame = shot_frame;
         headset.shot_count = scene.shot_count;

@@ -45,10 +45,10 @@ struct ExposureTuning {
     // The same at the night's share of the light, `at_night` (0: day .. 1): the day's (if `by_day`) going to the night's,
     // each by way of the light as it is where they are not the same (but ACES's toe goes as the night comes).
     float shader_curve_at(float at_night, bool by_day) const;
-    // The curves the shader needs (expose.glsl kCurves): 1 << each, 32 ACES without its toe (with ACES's 4). All that a drive can
-    // come to without the debug panel, by day and night and under either Tonemapping: another set is the eyes' shaders made
-    // again, some 10 seconds of a drive standing still on the Quest.
-    int curves_needed() const;
+    // The curves the shader needs (expose.glsl kCurves), of one toned(): 1 << each, 32 ACES without its toe (with ACES's 4).
+    // By day the day's alone (each curve a shader can bend costs it on every pixel); from the first of the dusk the night's
+    // with it. `by_day` as shader_curve_at's: without the day's, the night's set all day.
+    int curves_at(float at_night, bool by_day) const;
     bool operator==(const ExposureTuning&) const = default;
 };
 

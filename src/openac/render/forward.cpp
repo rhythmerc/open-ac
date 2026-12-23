@@ -399,6 +399,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         sky_blank_ = SDL_CreateGPUTexture(ctx.device(), &ci);
     }
     for (int i = 0; i < 2; ++i) light_buffers_[i] = light_buffer(256), light_sizes_[i] = 256;
+    const Uint64 begun = SDL_GetTicks();
     const bool mv = target.views > 1;
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 1, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 1, 1)
@@ -444,6 +445,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     EyeSet first_set;
     make_eye_set(first_set, target.samples);
     swap_eye_set(first_set); // (first: none)
+    if (first_light) keep_ready(*first_light);
+    std::printf("the first shaders and pipelines in %d ms\n", int(SDL_GetTicks() - begun));
     if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
     SDL_GPUDevice* device = ctx.device();
@@ -471,7 +474,16 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     }
 }
 
+namespace {
+ForwardRenderer::BuildWatch* g_build_watch = nullptr;
+}
+void ForwardRenderer::set_build_watch(BuildWatch* watch) { g_build_watch = watch; }
+
 SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t) {
+    if (g_build_watch) {
+        if (g_build_watch->stop) return nullptr;
+        ++g_build_watch->made;
+    }
     SDL_GPUVertexBufferDescription vb{};
     vb.slot = 0;
     vb.pitch = sizeof(gt3r::scene::Vertex);
@@ -1343,6 +1355,7 @@ SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
 void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
     // The eyes' shaders for this frame's switches (between frames: those of the last are still the GPU's).
     specialize(switches_for(light));
+    keep_ready(light);
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
     light_stats_ = {};
     draw_wet_lamps(cmd, light, views);
@@ -1759,7 +1772,6 @@ const Spv kEyeCars[5][2] = {{OPENAC_SPV(forward_frag_car), OPENAC_SPV(forward_fr
                             {OPENAC_SPV(forward_frag_low_top_car), OPENAC_SPV(forward_frag_cutout_low_top_car)}};
 const Spv kEyeGround[2] = {OPENAC_SPV(forward_frag_low_ground), OPENAC_SPV(forward_frag_cutout_low_ground)};
 const Spv kEyeWhole[2] = {OPENAC_SPV(forward_frag_low_whole), OPENAC_SPV(forward_frag_cutout_low_whole)};
-#undef OPENAC_SPV
 
 } // namespace
 
@@ -1819,8 +1831,47 @@ void ForwardRenderer::release_eye_shaders(EyeShaders& shaders) {
         if (sh) SDL_ReleaseGPUShader(d, sh), sh = nullptr;
 }
 
+bool ForwardRenderer::build_switches(const ShaderSwitches& s) {
+    if (!eye_vs_) return false;
+    EyeShaders shaders;
+    bool made = make_eye_shaders(s, shaders);
+    if (made) {
+        std::swap(eye_shaders_, shaders);
+        EyeSet set;
+        made = make_eye_set(set, target_.samples);
+        release_eye_set(set);
+        std::swap(eye_shaders_, shaders);
+    }
+    release_eye_shaders(shaders);
+    return made;
+}
+
+uint64_t ForwardRenderer::shaders_id() {
+    uint64_t h = 14695981039346656037ull; // (FNV-1a)
+    const auto add = [&](const Spv& s) {
+        for (size_t i = 0; i < s.size; ++i) h = (h ^ s.code[i]) * 1099511628211ull;
+    };
+    for (int e = 0; e < 5; ++e) {
+        for (int k = 0; k < 2; ++k) add(kEyeForms[e][k]), add(kEyeCars[e][k]);
+        add(kEyeRipples[e]);
+    }
+    for (int k = 0; k < 2; ++k) add(kEyeGround[k]), add(kEyeWhole[k]);
+    add(OPENAC_SPV(forward_vert_multiview));
+    return h;
+}
+#undef OPENAC_SPV
+
 bool ForwardRenderer::specialize(const ShaderSwitches& s) {
     if (s == switches_ || !eye_vs_) return true;
+    if (ready_.set.made && ready_.switches == s && ready_.set.samples == target_.samples) {
+        std::swap(eye_shaders_, ready_.shaders), std::swap(switches_, ready_.switches);
+        swap_eye_set(ready_.set);
+        release_eye_set(spare_);
+        log_switches(s);
+        std::printf("  ready beside the last\n");
+        return true;
+    }
+    const Uint64 begun = SDL_GetTicks();
     EyeShaders next;
     if (!make_eye_shaders(s, next)) {
         release_eye_shaders(next);
@@ -1842,7 +1893,24 @@ bool ForwardRenderer::specialize(const ShaderSwitches& s) {
     release_eye_shaders(next);
     switches_ = s;
     log_switches(s);
+    std::printf("  in %d ms\n", int(SDL_GetTicks() - begun));
     return true;
+}
+
+void ForwardRenderer::keep_ready(const Lighting& light) {
+    if (!eye_vs_ || !specialized_ || light.next_curves == light.may_curves) return;
+    ShaderSwitches s = switches_for(light);
+    s.curves = light.next_curves;
+    if (s == switches_ || (ready_.tried && ready_.switches == s)) return;
+    release_eye_set(ready_.set), release_eye_shaders(ready_.shaders);
+    ready_.switches = s, ready_.tried = true;
+    if (!make_eye_shaders(s, ready_.shaders)) {
+        release_eye_shaders(ready_.shaders);
+        return;
+    }
+    std::swap(eye_shaders_, ready_.shaders);
+    if (!make_eye_set(ready_.set, target_.samples)) release_eye_set(ready_.set);
+    std::swap(eye_shaders_, ready_.shaders);
 }
 
 bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
@@ -1921,6 +1989,7 @@ ForwardRenderer::~ForwardRenderer() {
     if (black_) SDL_ReleaseGPUTexture(d, black_);
     if (wet_blank_) SDL_ReleaseGPUTexture(d, wet_blank_);
     release_eye_set(spare_);
+    release_eye_set(ready_.set), release_eye_shaders(ready_.shaders);
     if (eye_vs_) SDL_ReleaseGPUShader(d, eye_vs_);
     release_eye_shaders(eye_shaders_);
     for (const EyePipelines& e : eye_pipelines_)
