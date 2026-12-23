@@ -67,6 +67,50 @@ TEST(shadow_maps_one_a_frame_at_speed) {
     CHECK(run(20, 80, 0, true).most == 1);
 }
 
+TEST(shadow_maps_last_the_drive_through_them) {
+    // At 120 km/h whichever way the road goes and the sun stands: the near map some 6 a second (11 to 19 by a grid's cells), and
+    // its reach always within it but for the frames it waits for its turn.
+    for (const float heading : {0.0f, 0.5f, 0.8f, 1.6f, 2.5f, 4.0f})
+        for (const float height : {0.1f, 0.6f, 1.2f, 1.55f}) {
+            ShadowTurns turns;
+            const gr::Vec3 sun{std::cos(height), std::sin(height), 0.2f};
+            const float speed = 33.3f;
+            int near = 0, middle = 0;
+            for (int f = 0; f <= 20 * int(kHz); ++f) {
+                const float gone = speed * float(f) / kHz;
+                const gr::Vec3 eye{-1200 + gone * std::cos(heading), 100, 2300 + gone * std::sin(heading)};
+                const unsigned due = turns.due(eye, sun, kReach, 3);
+                if (f) near += due & 1, middle += due >> 1 & 1;
+                for (int i = 0; i < 3; ++i) {
+                    const ShadowTurns::Cascade& c = turns.at(i);
+                    const gr::Vec3 axes[3] = {c.right, c.up, c.sun};
+                    for (int k = 0; k < 3; ++k) CHECK(std::fabs(gr::dot(eye, axes[k]) - c.middle[k]) <= kReach[i] * 0.25f + 2 * speed / kHz);
+                }
+            }
+            CHECK(near <= 20 * 7 && middle <= 20 * 1.6f);
+        }
+}
+
+TEST(shadow_maps_hold_for_a_head_moving_and_a_car_turning_back) {
+    // Parked, the head leaning 30 cm to and fro: once where it leaves the cell's middle, if at all.
+    ShadowTurns turns;
+    int drawn = 0;
+    for (int f = 0; f <= 20 * int(kHz); ++f) {
+        const unsigned due = turns.due({2.6f + 0.3f * std::sin(float(f) * 0.2f), 1.2f, 0.1f}, {0.3f, 0.9f, 0.2f}, kReach, 3);
+        if (f) drawn += due != 0;
+    }
+    CHECK(drawn <= 3);
+    // Forwards 20 m, then back: no more a metre than forwards.
+    ShadowTurns there;
+    drawn = 0;
+    for (int f = 0; f <= 400; ++f) {
+        const float x = f < 200 ? 0.1f * float(f) : 0.1f * float(400 - f);
+        const unsigned due = there.due({x, 1, 0}, {0.3f, 0.9f, 0.2f}, kReach, 3);
+        if (f) drawn += due & 1;
+    }
+    CHECK(drawn <= 13);
+}
+
 TEST(shadow_maps_all_at_once_for_a_jump) {
     ShadowTurns turns;
     turns.due({0, 0, 0}, {0, 1, 0.1f}, kReach, 3);

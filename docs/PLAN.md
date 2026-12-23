@@ -661,7 +661,10 @@ the frame's own size (no difference worth having); a sharpening in TAA's pass (i
 less error). Not tried, for their published cost: Arm ASR (2.4 to 4.1 ms for 2.6 to 3.5 million pixels on an Immortalis-G720;
 the eyes at 1.5 are 13 million) and FSR 3.1 (heavier, and in compute).
 
-The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, or the sun (the moon)
+The track's shadow maps are drawn only when the eyes have gone most of a step (a quarter of the cascade's reach: 3, 15 and 75 m) from
+its middle, which is put 0.8 of one ahead of them, the way they go (2026-12-22; before, at each cell of a grid of such steps in three
+directions: on the Nordschleife at 120 km/h some 16 a second where it is now 6 in the simulated headset; on the Quest 20 and 7, and
+22.0 and 22.1 ms of the GPU a frame down to 21.4 and 21.5), or the sun (the moon)
 has turned 0.001, 0.002 or 0.005 rad since (the shadow of something 20 m up moving 2, 4 or 10 cm), one cascade a frame
 at most (`render/shadow_turns.h`; each keeps the sun's direction it was drawn for). Before 2026-12-19 any turn of the sun
 at all drew all three again: with the clock ten times as fast, every frame, 5.4 ms of the Quest's GPU (Highlands' pit box by night, the GT86, 1.48M triangles; now 0.57 and 0.20M, as with it still); and a streamed track's blocks coming in drew

@@ -2253,18 +2253,21 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
         m.at(3, 3) = 1;
         return m;
     };
-    // The track's cascades: a square around the eyes' cell of a grid a quarter of its reach, its half-size the reach and
-    // a cell, so the eyes' whole reach stays inside while they are in that cell. Drawn when they move to another cell or
-    // the sun has turned enough to see, at most one a frame once all are drawn (ShadowTurns): until it is, the eyes are a
-    // cell's width from its old square's edge at most, and a point outside it takes the next cascade. Each in the basis of
+    // The track's cascades: a square put a little ahead of the eyes, its half-size the reach and a step (a quarter of it), so the
+    // eyes' whole reach stays inside while they are within a step of its middle. Drawn when they have gone most of that or
+    // the sun has turned enough to see, at most one a frame once all are drawn (ShadowTurns): until it is, the eyes are
+    // still about its reach from its old square's edge, and a point outside it takes the next cascade. Each in the basis of
     // the sun it was drawn for.
     const unsigned due = shadow_frame_.turns.due(eye, l, shadow_options_.distance, shadow_options_.cascades);
     for (int i = 0; i < shadow_options_.cascades; ++i) {
         if (!(due >> i & 1)) continue;
         const ShadowTurns::Cascade& c = shadow_frame_.turns.at(i);
         const float reach = shadow_options_.distance[i], step = reach * 0.25f;
-        ShadowBox b{c.right, c.up, c.sun, (float(c.cell[0]) + 0.5f) * step, (float(c.cell[1]) + 0.5f) * step, reach + step, 0, 0};
-        b.top = (float(c.cell[2]) + 0.5f) * step + b.half + kCasterReach;
+        // (Put ahead of the eyes on whole texels, so what stands still keeps its shadow's edges from one to the next.)
+        const float texel = 2.0f * (reach + step) / float(size);
+        const auto on_texel = [&](float at) { return c.led ? std::floor(at / texel + 0.5f) * texel : at; };
+        ShadowBox b{c.right, c.up, c.sun, on_texel(c.middle[0]), on_texel(c.middle[1]), reach + step, 0, 0};
+        b.top = c.middle[2] + b.half + kCasterReach;
         b.range = 2.0f * b.half + kCasterReach;
         shadow_frame_.view_proj[i] = matrix(b);
         shadow_frame_.texel[i] = 2.0f * b.half / float(size);
