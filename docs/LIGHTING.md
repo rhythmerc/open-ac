@@ -134,8 +134,9 @@ each off under Vanilla (the debug panel's Light tab), all from the weather's own
 
 ## Exposure
 
-Two switches by hand, in neither preset until judged in the headset; in linear light, by day (both fade out as night comes on,
-whose levels are its own look, unless asked for: "By night" below), the debug panel's Exposure tab.
+Two switches in linear light, by day (both fade out as night comes on, whose levels are its own look, unless asked for: "By
+night" below): Follow the light, Enhanced's since 2026-12-22, and Hard sun, by hand. The debug panel's Exposure tab; the curve with
+them is the player's Tonemapping.
 
 - **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`; what it meets the light in is a choice: `eyes` below is
   the default since 2026-12-22, judged best in the headset; this is `car`'s): the eyes' picture drawn brighter where the world
@@ -154,7 +155,9 @@ whose levels are its own look, unless asked for: "By night" below), the debug pa
 - With it the brightest is bent short of white (`shaders/expose.glsl`: from 0.6 up, white at 4), so the sky keeps its blue
   and its clouds when the rest is brightened. Applied as each surface is written, in the eyes' pass alone: the mirrors' and the
   reflection map's pictures are kept as lit. The HUD and the panels are not touched.
-- The curve is a choice while it is on trial (`--exposure-curve soft | white | aces | agx`, the panel's Curve). `soft`: the above; it
+- **Tonemapping** (the player's, docs/PAUSE.md; `--tonemapping filmic | neutral`, `Look::filmic`): Filmic, the default, is `aces` by day and
+  `aces-night` by night; Neutral is `white` by both. Under Enhanced alone. The curves by hand, over it, for a drive
+  (`--exposure-curve soft | white | aces | agx`, the panel's Curve; `ExposureTuning::toned`). `soft`: the first above; it
   takes the display's white to 0.80 (231 of 255) even where nothing is brightened. `white`: the same with its white where the
   exposure takes the display's own, so what was white stays white and an even exposure bends nothing (past white is cut off, as
   without). `aces`: ACES's film-like curve (Stephen Hill's fit) over the whole picture, middle grey kept: dark places darker,
@@ -169,8 +172,11 @@ whose levels are its own look, unless asked for: "By night" below), the debug pa
   <strength>,<even at>,<darkest>,<lightest>,<seconds>` (0.25,-10.5,1,0.5,2.5): the night's levels are its look, so an unlit circuit
   from the seat is even (the eyes meet -10.5 there, the headlamps on; a forest -12.8, a street lit by lamps -5 to -2), a lit place
   drawn up to a stop darker, nothing over half a stop brighter, and slower than by day for the lamps going by. `--night-curve off |
-  soft | white | aces | agx`, with it or without: none by default, so what a lamp lights past white is cut off as ever. At dusk
-  the day's fades into the night's (two curves not the same each by way of none).
+  soft | white | aces | agx | aces-night`, with it or without, the Tonemapping's by default. ACES's own takes all that would show
+  below 16 of 255 to black, which is most of a night: at Magione from the seat 85% of the picture, 24% without. `aces-night` (the panel's No
+  toe) leaves what is under a middle grey (0.18, the brightest channel) as it is, and is ACES's from 0.36 up: 24%, the lamps' white
+  bent as by day. At dusk the toe goes with the day's light. Neutral's white held bends nothing by night unless the night's
+  exposure brightens. Other curves not the same by day and night go each by way of none.
 - **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
 
 `--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen
@@ -199,7 +205,8 @@ headlamps, steady reflections, lamps on cars, cabin bounce, the moonlit sky, the
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 | Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
 | Cabin bounce | `--cabin-bounce on \| off` | The sun's light thrown back into the cars' cabins by the road about them, in linear light ("Cabins" below). |
-| Exposure | `--exposure on \| off` | The eyes' exposure follows the light of the world ahead ("Exposure" above). In neither preset yet. |
+| Exposure | `--exposure on \| off` | The eyes' exposure follows the light of the world ahead, with the player's Tonemapping ("Exposure" above). Enhanced's. |
+| Tonemapping | `--tonemapping filmic \| neutral` | The player's (docs/PAUSE.md): ACES's curve, or the white held. Under Enhanced; no part of a preset. |
 | Exposure by night | `--night-exposure on \| off` | The same by night, by its own aim and limits ("Exposure"). In neither preset. |
 | Hard sun | `--hard-sun on \| off` | A harder sun against a deeper shade ("Exposure"). In neither preset yet. |
 | Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |

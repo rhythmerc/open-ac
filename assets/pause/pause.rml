@@ -184,6 +184,10 @@
 				<button class="word" data-class-on="!lit" data-event-click="set('lighting', 'vanilla')"><p class="keep">Vanilla</p><p class="show">Vanilla</p></button>
 				<button class="word" data-class-on="lit" data-event-click="set('lighting', 'enhanced')"><p class="keep">Enhanced</p><p class="show">Enhanced</p></button>
 			</div></div>
+			<div class="setting" data-if="headset" data-class-unlit="!lit"><div class="what"><p>Tonemapping</p></div><div class="choice">
+				<button class="word" data-class-on="filmic" data-attrif-disabled="!lit" data-event-click="set('tonemapping', 'filmic')"><p class="keep">Filmic (ACES)</p><p class="show">Filmic (ACES)</p></button>
+				<button class="word" data-class-on="!filmic" data-attrif-disabled="!lit" data-event-click="set('tonemapping', 'neutral')"><p class="keep">Neutral (Reinhard)</p><p class="show">Neutral (Reinhard)</p></button>
+			</div></div>
 		</div>
 
 		<div data-if="tab == 'assists'">
@@ -209,6 +213,10 @@
 			<div class="setting" data-if="!headset"><div class="what"><p>Lighting</p><p class="about">Vanilla: as Assetto Corsa draws it</p></div><div class="choice">
 				<button class="word" data-class-on="!lit" data-event-click="set('lighting', 'vanilla')"><p class="keep">Vanilla</p><p class="show">Vanilla</p></button>
 				<button class="word" data-class-on="lit" data-event-click="set('lighting', 'enhanced')"><p class="keep">Enhanced</p><p class="show">Enhanced</p></button>
+			</div></div>
+			<div class="setting" data-if="!headset" data-class-unlit="!lit"><div class="what"><p>Tonemapping</p></div><div class="choice">
+				<button class="word" data-class-on="filmic" data-attrif-disabled="!lit" data-event-click="set('tonemapping', 'filmic')"><p class="keep">Filmic (ACES)</p><p class="show">Filmic (ACES)</p></button>
+				<button class="word" data-class-on="!filmic" data-attrif-disabled="!lit" data-event-click="set('tonemapping', 'neutral')"><p class="keep">Neutral (Reinhard)</p><p class="show">Neutral (Reinhard)</p></button>
 			</div></div>
 			<div class="setting" data-if="!headset"><div class="what"><p>MSAA</p><p class="about">Smoother edges, sampled a pixel at a time</p></div><div class="choice">
 				<button class="word" data-class-on="msaa == 'off'" data-event-click="set('msaa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>

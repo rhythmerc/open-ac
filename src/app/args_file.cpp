@@ -33,7 +33,7 @@ Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
 // The look's lines: its preset (Vanilla too: Enhanced is the default), or each switch; then a rain set by hand (after
 // the look: it turns rain on). kLookLines are their names.
 const Lines kLookLines = {"--preset", "--lighting", "--csp-configs", "--headlamps", "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops",
-                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--car-wet"};
+                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--night-exposure", "--tonemapping", "--car-wet"};
 void add_look(Lines& out, const light::Look& look, const std::optional<light::RainState>& forced) {
     auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
     if (const std::string name = look.name(); name != "custom") {
@@ -67,6 +67,7 @@ void add_look(Lines& out, const light::Look& look, const std::optional<light::Ra
         add("--night-exposure", look.night_exposure ? "on" : "off");
         add("--car-wet", look.car_wet ? "on" : "off");
     }
+    if (!look.filmic) add("--tonemapping", "neutral");
     if (forced) {
         char rain[64];
         std::snprintf(rain, sizeof rain, "%g,%g,%g", double(forced->intensity), double(forced->wetness), double(forced->water));
@@ -101,7 +102,7 @@ std::vector<std::string> upgraded(std::vector<std::string> lines) {
     const std::string as = *(lighting + 1) == "linear" ? "on" : "off";
     const auto bounce = at("--cabin-bounce");
     if (at("--moonlit-sky") == lines.end() && bounce != lines.end() && bounce + 1 != lines.end()) *(bounce + 1) = as;
-    for (const char* key : {"--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade"})
+    for (const char* key : {"--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure"})
         if (at(key) == lines.end()) lines.push_back(key), lines.push_back(as);
     return lines;
 }
@@ -120,7 +121,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--night-exposure", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--drawn-shelter", "--wipers", "--wiper-sound",
+                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--night-exposure", "--tonemapping", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--drawn-shelter", "--wipers", "--wiper-sound",
                     "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -212,6 +213,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--simulated-sky"); !c.empty()) d.look.simulated_sky = c == "on";
     if (const std::string c = value_of("--cloud-shade"); !c.empty()) d.look.cloud_shade = c == "on";
     if (const std::string c = value_of("--exposure"); !c.empty()) d.look.exposure = c == "on";
+    if (const std::string c = value_of("--tonemapping"); !c.empty()) d.look.filmic = c != "neutral";
     if (const std::string c = value_of("--hard-sun"); !c.empty()) d.look.hard_sun = c == "on";
     if (const std::string c = value_of("--night-exposure"); !c.empty()) d.look.night_exposure = c == "on";
     if (const std::string c = value_of("--car-lamp-glints"); !c.empty()) d.look.car_glints = c == "on";
@@ -368,7 +370,7 @@ launcher::PlayerSettings player_settings_in(const std::vector<std::string>& line
     // The lighting: the look's (none written: Enhanced, a drive's default).
     DriveOptions d;
     read_look(lines, d);
-    s.enhanced_lighting = d.look.lighting_on();
+    s.enhanced_lighting = d.look.lighting_on(), s.filmic = d.look.filmic;
     // The assists: the last drive's, as with_drive wrote them.
     for (size_t i = 0; i + 1 < lines.size(); ++i)
         if (lines[i] == "--transmission" || lines[i] == "--abs" || lines[i] == "--tc") launcher::set_setting(s, lines[i].substr(2), lines[i + 1]);
@@ -382,8 +384,9 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     Lines lines = given;
     DriveOptions d;
     read_look(lines, d);
-    if (to.enhanced_lighting != d.look.lighting_on()) {
-        d.look.set_lighting(to.enhanced_lighting);
+    if (to.enhanced_lighting != d.look.lighting_on() || to.filmic != d.look.filmic) {
+        if (to.enhanced_lighting != d.look.lighting_on()) d.look.set_lighting(to.enhanced_lighting);
+        d.look.filmic = to.filmic;
         lines = without(lines, kLookLines, {});
         add_look(lines, d.look, d.rain.forced);
     }

@@ -183,9 +183,9 @@
 //                                                       <even at>,<darkest>,<lightest>,<window>,<seconds>]
 //            [--exposure-by car | head | eyes]           met about the car, the way it points or the head looks; or in what
 //                                                        the eyes see, the cabin too (the default)
-//            [--exposure-curve soft | white | aces | agx] [--exposure-punch <0..2>] how the brightest is bent short of white
+//            [--tonemapping filmic | neutral] the player's; [--exposure-curve soft | white | aces | agx | aces-night] [--exposure-punch <0..2>] how the brightest is bent short of white
 //            [--night-exposure on | off] [--night-exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<seconds>]
-//            [--night-curve off | soft | white | aces | agx] the same by night, each its own
+//            [--night-curve off | soft | white | aces | agx | aces-night] the same by night, each its own
 //            [--night-ambient <x>]                       the night's own ambient light times this
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
@@ -848,6 +848,7 @@ int main(int argc, char** argv) {
         else if (a == "--cloud-shade" && i + 1 < argc) scene.look.cloud_shade = std::string(argv[++i]) == "on";
         else if (a == "--moonlit-sky" && i + 1 < argc) scene.look.moonlit_sky = std::string(argv[++i]) == "on";
         else if (a == "--exposure" && i + 1 < argc) scene.look.exposure = std::string(argv[++i]) == "on";
+        else if (a == "--tonemapping" && i + 1 < argc) scene.look.filmic = std::string(argv[++i]) != "neutral";
         else if (a == "--hard-sun" && i + 1 < argc) scene.look.hard_sun = std::string(argv[++i]) == "on";
         else if (a == "--night-exposure" && i + 1 < argc) scene.look.night_exposure = std::string(argv[++i]) == "on";
         else if (a == "--night-exposure-tuning" && i + 1 < argc) { // strength,target,darkest,lightest,seconds (light::ExposureTuning::Night)
@@ -868,9 +869,9 @@ int main(int argc, char** argv) {
             using Tuning = openac::light::ExposureTuning;
             int k = 0;
             while (k < Tuning::kCurves && name != Tuning::kCurveNames[k]) ++k;
-            if (by_night && (k < Tuning::kCurves || name == "off")) scene.light_levels.exposure.night.curve = k < Tuning::kCurves ? k : -1;
+            if (by_night && (k < Tuning::kCurves || name == "off")) scene.light_levels.exposure.night.curve = k < Tuning::kCurves ? Tuning::Curve(k) : Tuning::Curve::None;
             else if (k < Tuning::kCurves) scene.light_levels.exposure.curve = Tuning::Curve(k);
-            else std::fprintf(stderr, "%s %s: %ssoft, white, aces or agx\n", a.c_str(), name.c_str(), by_night ? "off, " : "");
+            else std::fprintf(stderr, "%s %s: %ssoft, white, aces, agx or aces-night\n", a.c_str(), name.c_str(), by_night ? "off, " : "");
         }
         else if (a == "--exposure-punch" && i + 1 < argc) scene.light_levels.exposure.punch = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = scene.light_levels.ambient_exposed = std::max(float(std::atof(argv[++i])), 0.0f);

@@ -1778,7 +1778,7 @@ ShaderSwitches ForwardRenderer::switches_for(const Lighting& light) const {
     s.wet = light.may_wet || light.wetness > 0 || light.water > 0 || light.puddles || light.car_wetness > 0;
     s.haze = light.may_haze || light.sun_haze > 0;
     // (A light exposed without saying so: every curve.)
-    s.curves = !light.linear ? 0 : light.exposure > 0 && !light.may_curves ? 31 : light.may_curves;
+    s.curves = !light.linear ? 0 : light.exposure > 0 && !light.may_curves ? 63 : light.may_curves;
     return s;
 }
 

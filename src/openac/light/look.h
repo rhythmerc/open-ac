@@ -55,9 +55,11 @@ struct Look {
     // The procedural clouds' shadows where each falls (render::CloudShadows), not the whole scene darker as one passes the car.
     bool cloud_shade = false;
     // The eyes' exposure following the light of the world ahead (light/exposure.h), the brightest bent short of white; and
-    // the day's sun harder against a deeper shade (kHardSun, kHardShade). In linear light alone, by day. Neither
-    // Enhanced's: by hand, until judged in the headset.
+    // the day's sun harder against a deeper shade (kHardSun, kHardShade: by hand, in neither preset). In linear light alone, by day.
     bool exposure = false, hard_sun = false;
+    // The player's Tonemapping (launcher::PlayerSettings::filmic): Filmic, or Neutral (ExposureTuning::toned). In linear light
+    // alone; kept under Vanilla for the next Enhanced, and no part of a preset (name()).
+    bool filmic = true;
     bool night_exposure = false; // the same by night, by its own aim and limits (ExposureTuning::Night)
     static constexpr float kHardSun = 2.1f / 1.56f, kHardShade = 2.0f / 3;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
@@ -74,7 +76,7 @@ struct Look {
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
-        l.car_glints = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = l.simulated_sky = l.cloud_shade = true;
+        l.car_glints = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = l.simulated_sky = l.cloud_shade = l.exposure = true;
         return l;
     }
     // The player's Lighting (Vanilla | Enhanced: launcher::PlayerSettings::enhanced_lighting): the lighting's switches
@@ -85,8 +87,8 @@ struct Look {
         linear = p.linear, csp_configs = p.csp_configs, steady_reflections = p.steady_reflections, car_glints = p.car_glints;
         cabin_bounce = p.cabin_bounce;
         moonlit_sky = p.moonlit_sky, sun_glare = p.sun_glare, sun_haze = p.sun_haze, sky_shade = p.sky_shade;
-        simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade;
-        if (!on) exposure = night_exposure = hard_sun = false; // (Enhanced has neither, and leaves them as they are)
+        simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade, exposure = p.exposure;
+        if (!on) night_exposure = hard_sun = false; // (Enhanced has neither, and leaves them as they are)
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
@@ -118,6 +120,7 @@ struct Look {
     // as it is: Enhanced with them is still Enhanced.
     const char* name() const {
         Look l = *this;
+        l.filmic = true; // (the player's own choice, under any of them)
         if (l.headlamps == Headlamps::High) l.headlamps = Headlamps::On;
         return l == vanilla() ? "vanilla" : l == enhanced() ? "enhanced" : "custom";
     }

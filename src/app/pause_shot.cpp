@@ -182,8 +182,10 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
         settings.manual = screen == "controls-manual";
+        settings.enhanced_lighting = !screen.ends_with("-vanilla"); // (view-vanilla, picture-vanilla)
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" || roam ? nullptr : t.get(), settings);
+        if (screen == "view-vanilla" || screen == "picture-vanilla") view->show(ui::PauseView::Screen::Settings, screen.substr(0, screen.find('-')));
         if (screen == "view" || screen == "picture" || screen == "wheel" || screen == "wheel-stick" || screen == "assists")
             view->show(ui::PauseView::Screen::Settings, screen);
         if (screen == "roam-traffic") view->show(ui::PauseView::Screen::Session, "traffic");

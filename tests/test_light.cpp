@@ -318,7 +318,7 @@ TEST(light_exposure) {
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), -1, 1e-3);
     // By night its own aim and limits; between the two, both by their shares; neither: back to even.
-    t.night = {0.5f, -8, 0.75f, 0.25f, 1, -1};
+    t.night = {0.5f, -8, 0.75f, 0.25f, 1, light::ExposureTuning::Curve::None};
     const auto settled = [&](float light, float by_day, float by_night) {
         e.meter(light);
         for (int k = 0; k < 200; ++k) e.step(0.1, t, by_day, by_night);
@@ -333,20 +333,36 @@ TEST(light_exposure) {
     using Curve = light::ExposureTuning::Curve;
     t.curve = Curve::Aces;
     near_to(t.shader_curve_at(0, true), 5, 1e-5), near_to(t.shader_curve_at(0.75f, true), 4.25, 1e-5), near_to(t.shader_curve_at(1, false), 0, 1e-6);
-    t.night.curve = int(Curve::Soft);
+    t.night.curve = Curve::Soft;
     near_to(t.shader_curve_at(0.25f, true), 4.5, 1e-5), near_to(t.shader_curve_at(0.75f, true), 0.5, 1e-5), near_to(t.shader_curve_at(1, true), 1, 1e-6);
     near_to(t.shader_curve_at(0, false), 0, 1e-6), near_to(t.shader_curve_at(0.75f, false), 0.75, 1e-6);
-    t.night.curve = int(Curve::Aces);
+    t.night.curve = Curve::Aces;
     near_to(t.shader_curve_at(0.5f, true), 5, 1e-5);
     // The shader has those the time can bring, none it cannot.
     CHECK(t.curves_at(0, true, false) == 4 && t.curves_at(0, false, false) == 0 && t.curves_at(1, true, true) == 4);
-    t.night.curve = int(Curve::Agx);
+    t.night.curve = Curve::Agx;
     CHECK(t.curves_at(0, true, true) == 4 && t.curves_at(0.5f, true, true) == 12 && t.curves_at(1, true, true) == 8);
-    t.night.curve = -1;
+    t.night.curve = Curve::None;
     CHECK(t.curves_at(1, true, true) == 16 && t.curves_at(1, true, false) == 0);
     t = {};
-    // The eyes and the soft curve, unless chosen; by night none.
-    CHECK(!t.by_head && t.by_eyes && t.night.curve == -1 && t.curve == light::ExposureTuning::Curve::Soft);
+    // The eyes, and the player's Tonemapping's curves unless chosen: Filmic's ACES, its toe gone as the night comes; Neutral's
+    // white held, no shader's work in a whole night that brightens nothing.
+    CHECK(!t.by_head && t.by_eyes && t.night.curve == Curve::Set && t.curve == Curve::Set);
+    const light::ExposureTuning film = t.toned(true), neutral = t.toned(false);
+    CHECK(film.curve == Curve::Aces && film.night.curve == Curve::AcesNight && neutral.curve == Curve::White && neutral.night.curve == Curve::White);
+    near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
+    near_to(film.shader_curve_at(0, false), 0, 1e-6), near_to(film.shader_curve_at(0.5f, false), -1.5, 1e-6);
+    CHECK(film.curves_at(0, true, false) == 4 && film.curves_at(0.5f, true, false) == 36 && film.curves_at(1, true, false) == 36);
+    CHECK(neutral.curves_at(0.5f, true, false) == 2 && neutral.curves_at(1, true, false) == 0 && neutral.curves_at(1, true, true) == 2);
+    light::ExposureTuning by_hand;
+    by_hand.night.curve = Curve::None, by_hand.curve = Curve::Agx;
+    CHECK(by_hand.toned(true) == by_hand);
+    // Without the toe the dark is met as it is shown, the bright as ACES has it; half way there at dusk between the two.
+    for (float curve : {-4.0f, -2.0f}) {
+        for (float c : {0.0002f, 0.002f, 0.05f, 0.17f}) near_to(light::unexposed({c, c, c}, 1, curve).y, c, 0.001 * double(c) + 1e-6);
+        near_to(light::unexposed({0.7f, 0.7f, 0.7f}, 1, curve).y, light::unexposed({0.7f, 0.7f, 0.7f}, 1, 5).y, 1e-4);
+    }
+    CHECK(light::unexposed({0.02f, 0.02f, 0.02f}, 1, -3.5f).y > 0.021f && light::unexposed({0.02f, 0.02f, 0.02f}, 1, -3.5f).y < light::unexposed({0.02f, 0.02f, 0.02f}, 1, 5).y);
     // The eyes' picture: one light all over is met as it is; what is ahead counts, its rows from the top.
     const gt3r::render::Vec3 eye{3, 1, -2};
     const gt3r::render::Mat4 seen = gt3r::render::inverse(gt3r::render::perspective(1.5f, 1.0f, 0.05f, 5000.0f) * gt3r::render::look_at(eye, {3, 1, 8}, {0, 1, 0}));
@@ -379,12 +395,14 @@ TEST(light_exposure) {
     near_to(light::unexposed({0.0089f, 0.0089f, 0.0089f}, 1, 17).y, 0.02, 0.0005);
     near_to(light::unexposed({0.5854f, 0.5854f, 0.5854f}, 2, 17).y, 0.5, 0.01);
     near_to(light::unexposed({0.3f, 0.2f, 0.1f}, 0, 0).x, 0.3, 1e-6);
-    // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
+    // The day's Enhanced's; the night's and the hard sun by hand; Vanilla's light turns all off, and leaves the tonemapping.
     light::Look l = light::Look::enhanced();
-    CHECK(!l.exposure && !l.night_exposure && !l.hard_sun && light::Look::vanilla().exposure == false);
+    CHECK(l.exposure && !l.night_exposure && !l.hard_sun && !light::Look::vanilla().exposure && l.filmic);
+    l.filmic = false;
+    CHECK(std::string(l.name()) == "enhanced");
     l.exposure = l.night_exposure = l.hard_sun = true;
     l.set_lighting(true);
     CHECK(l.exposure && l.hard_sun);
     l.set_lighting(false);
-    CHECK(!l.exposure && !l.night_exposure && !l.hard_sun);
+    CHECK(!l.exposure && !l.night_exposure && !l.hard_sun && !l.filmic);
 }

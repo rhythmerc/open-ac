@@ -195,7 +195,7 @@ bool PauseView::State::bind() {
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"manual", &settings.manual}, {"tutorial", &settings.tutorial}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
-        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass}, {"lit", &settings.enhanced_lighting},
+        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass}, {"lit", &settings.enhanced_lighting}, {"filmic", &settings.filmic},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
         {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed},
         {"online", &v_online}, {"online_host", &online_host}, {"locked", &locked}};

@@ -247,4 +247,17 @@ TEST(headset_args_keep_the_lighting) {
     DriveOptions e;
     read_look(lines, e);
     CHECK(e.look == Look::enhanced() && e.rain.forced && e.made);
+    // The tonemapping, its line after the preset's, through both writers and Vanilla; none for Filmic.
+    s.filmic = false;
+    lines = with_player_settings(lines, s);
+    CHECK(player_settings_in(lines) == s && with_player_settings(lines, s) == lines);
+    DriveOptions n;
+    read_look(lines, n);
+    CHECK(!n.look.filmic && std::string(n.look.name()) == "enhanced" && !player_settings_in(with_drive(lines, n, false)).filmic);
+    s.enhanced_lighting = false;
+    lines = with_player_settings(lines, s);
+    CHECK(player_settings_in(lines) == s);
+    s.enhanced_lighting = s.filmic = true;
+    lines = with_player_settings(lines, s);
+    CHECK(player_settings_in(lines) == s && std::count(lines.begin(), lines.end(), "--tonemapping") == 0);
 }

@@ -691,9 +691,15 @@ struct DriveScene : HeadsetScene {
             use_settings(chosen, shown, to);
             current.manual = to.manual, current.aids = to.aids, drive->set_aids(to.aids); // (kept with the drive's: remember)
             if (to.stick_assist != current.stick_assist) current.stick_assist = to.stick_assist, drive->set_stick_assist(to.stick_assist);
-            if (to.enhanced_lighting != shown.enhanced_lighting) { // (at once, and the next drive's: args.txt)
+            if (to.enhanced_lighting != shown.enhanced_lighting || to.filmic != shown.filmic) { // (at once, and the next drive's: args.txt)
                 light::Look look = drive->look();
-                look.set_lighting(to.enhanced_lighting);
+                if (to.enhanced_lighting != shown.enhanced_lighting) look.set_lighting(to.enhanced_lighting);
+                if (to.filmic != shown.filmic) { // (over a curve chosen in the debug panel)
+                    look.filmic = to.filmic;
+                    light::LightLevels levels = drive->light_levels();
+                    levels.exposure.curve = levels.exposure.night.curve = light::ExposureTuning::Curve::Set;
+                    drive->set_light_levels(levels), current.light_levels = levels;
+                }
                 drive->set_look(look), current.look = look;
             }
             shown = to, settle = true;
@@ -762,7 +768,7 @@ struct DriveScene : HeadsetScene {
         if (pause_new) {
             pause_new = false;
             shown = player_settings(chosen);
-            shown.manual = current.manual, shown.aids = current.aids, shown.stick_assist = current.stick_assist, shown.enhanced_lighting = drive->look().lighting_on();
+            shown.manual = current.manual, shown.aids = current.aids, shown.stick_assist = current.stick_assist, shown.enhanced_lighting = drive->look().lighting_on(), shown.filmic = drive->look().filmic;
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             if (const auto o = pause_online(*drive)) pause->online(*o);
             pause->open(drive->timer(), shown, steering == feel::Steering::Stick);

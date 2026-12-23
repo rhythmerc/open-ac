@@ -146,7 +146,7 @@ TEST(rain_switches) {
     CHECK(e.simulated_sky && e.cloud_shade && !v.simulated_sky && !v.cloud_shade && !render::Lighting{}.sky.simulated && !render::Lighting{}.cloud_shadows);
     for (int k = 0; k < 2; ++k) { // (the two by hand: kept too)
         app::DriveOptions d, back;
-        d.look = e, (k ? d.look.hard_sun : d.look.exposure) = true;
+        d.look = e, (k ? d.look.hard_sun = true : d.look.exposure = false);
         app::read_look(app::with_drive({}, d, false), back);
         CHECK(back.look == d.look);
     }

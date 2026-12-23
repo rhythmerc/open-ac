@@ -763,14 +763,16 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     const bool follows = live.night > 0.5f ? live.look.night_exposure : live.look.exposure;
     if (follows && live.exposure_met) ImGui::Text("%s %.1f, exposure %+.2f stops", live.exposure_by_eyes ? "Eyes see" : "Light ahead", double(live.exposure_light), double(live.exposure_stops));
     else ImGui::TextDisabled("Not following");
-    if (night) {
-        if (choices("Curve", {{"Off", -1}, {"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, n.curve)) chosen = true;
-        ImGui::SetItemTooltip("With Follow or without. White held does nothing unless the picture is brightened");
-    } else {
-        int curve = int(e.curve);
-        if (choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, curve)) e.curve = light::ExposureTuning::Curve(curve), chosen = true;
-    }
-    ImGui::BeginDisabled(night ? n.curve != int(light::ExposureTuning::Curve::Agx) : e.curve != light::ExposureTuning::Curve::Agx);
+    // (The player's Tonemapping's until chosen here; choosing that again goes back to following it.)
+    using Curve = light::ExposureTuning::Curve;
+    const light::ExposureTuning made = light::ExposureTuning{}.toned(live.look.filmic), now = e.toned(live.look.filmic);
+    const Curve as_set = night ? made.night.curve : made.curve;
+    int curve = int(night ? now.night.curve : now.curve);
+    if (night ? choices("Curve", {{"Off", -1}, {"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"No toe", 4}, {"AgX", 3}}, curve)
+              : choices("Curve", {{"Soft", 0}, {"White held", 1}, {"ACES", 2}, {"AgX", 3}}, curve))
+        (night ? n.curve : e.curve) = Curve(curve) == as_set ? Curve::Set : Curve(curve), chosen = true;
+    if (night) ImGui::SetItemTooltip("With Follow or without. No toe: ACES with the dark left as it is. White held does nothing unless the picture is brightened");
+    ImGui::BeginDisabled(Curve(curve) != Curve::Agx);
     slider("Punch", "##exposure-punch", e.punch, 0, 2, "%.1f", "AgX's contrast and saturation, day and night (0: its own, soft; 1: its Punchy look; more past it)");
     e.punch = std::round(e.punch * 5) / 5; // (by 0.2, as the shader takes it)
     ImGui::EndDisabled();
@@ -815,11 +817,12 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
         live.light_levels.ambient = made.ambient, live.light_levels.ambient_exposed = made.ambient_exposed, live.light_levels.night_ambient = made.night_ambient;
     }
     ImGui::SetItemTooltip("Every value here back, the day's and the night's; not the two Follows nor Hard sun");
+    const light::ExposureTuning used = e.toned(live.look.filmic);
     if (chosen)
         std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
                     double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds), e.by_eyes ? "eyes" : e.by_head ? "head" : "car",
-                    light::ExposureTuning::kCurveNames[int(e.curve)], double(e.punch), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
-                    n.curve < 0 ? "off" : light::ExposureTuning::kCurveNames[n.curve]);
+                    light::ExposureTuning::kCurveNames[int(used.curve)], double(e.punch), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
+                    used.night.curve == Curve::None ? "off" : light::ExposureTuning::kCurveNames[int(used.night.curve)]);
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;
     chosen_.light_levels = current_.light_levels = live.light_levels;

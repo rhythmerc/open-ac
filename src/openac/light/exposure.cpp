@@ -52,35 +52,52 @@ float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4&
     return weights > 0 ? float(sum / weights) : 0;
 }
 
+ExposureTuning ExposureTuning::toned(bool filmic) const {
+    ExposureTuning t = *this;
+    if (t.curve == Curve::Set) t.curve = filmic ? Curve::Aces : Curve::White;
+    if (t.night.curve == Curve::Set) t.night.curve = filmic ? Curve::AcesNight : Curve::White;
+    return t;
+}
+
 float ExposureTuning::shader_curve(Curve curve, float punch, float far) {
+    if (int(curve) < 0 || far <= 0) return 0;
+    if (curve == Curve::AcesNight) return -1 - far;
     const int steps = curve == Curve::Agx ? int(std::lround(std::clamp(punch, 0.0f, 2.0f) * 5)) : 0;
     return far + 2 * float(int(curve) + steps);
 }
 
 float ExposureTuning::shader_curve_at(float at_night, bool by_day) const {
-    if (night.curve < 0) return by_day ? shader_curve(curve, punch, 1 - at_night) : 0.0f;
-    const Curve dark = Curve(night.curve);
+    const Curve dark = night.curve;
+    if (int(dark) < 0) return by_day ? shader_curve(curve, punch, 1 - at_night) : 0.0f;
     if (!by_day) return shader_curve(dark, punch, at_night);
     if (dark == curve) return shader_curve(curve, punch, 1);
+    if (curve == Curve::Aces && dark == Curve::AcesNight) return at_night > 0 ? -3 - at_night : shader_curve(curve, punch, 1);
     return at_night < 0.5f ? shader_curve(curve, punch, 1 - 2 * at_night) : shader_curve(dark, punch, 2 * at_night - 1);
 }
 
 int ExposureTuning::curves_at(float at_night, bool by_day, bool by_night) const {
+    const auto bits = [](Curve c) { return int(c) < 0 ? 0 : c == Curve::AcesNight ? 32 | 4 : 1 << int(c); };
     int needed = 0;
-    if (by_day && at_night < 1) needed |= 1 << int(curve);
-    if (night.curve >= 0 && at_night > 0) needed |= 1 << night.curve;
+    if (by_day && at_night < 1) needed |= bits(curve);
+    // (The white held where nothing is brightened bends nothing: a whole night without its exposure needs none.)
+    if (at_night > 0 && !(night.curve == Curve::White && at_night >= 1 && !by_night)) needed |= bits(night.curve);
     if (by_night && at_night > 0 && !needed) needed |= 16;
     return needed;
 }
 
 gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
     if (gain <= 0) return shown;
-    const int which = curve > 5.5f ? 3 : curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
+    const bool toeless = curve < 0;
+    const int which = toeless ? 2 : curve > 5.5f ? 3 : curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
     const float steps = which == 3 ? std::floor((curve - 6) / 2) : 0, punch = 0.2f * steps;
-    const float far = curve - 2 * (float(which) + steps); // how far it is bent
+    const float whole = curve - 2 * (float(which) + steps); // how far it is bent
     // expose.glsl's curve of one grey (ACES's and AgX's matrices leave a grey as it is).
     const auto bent = [&](float x) {
-        float y = x;
+        float y = x, far = whole;
+        if (toeless) {
+            const float t = std::clamp((x - 0.18f) / 0.18f, 0.0f, 1.0f), high = t * t * (3 - 2 * t);
+            far = curve < -2.5f ? std::lerp(1.0f, high, -3 - curve) : high * (-1 - curve);
+        }
         if (which == 3) {
             const float v = std::exp2(-0.29864f + punch * (0.94146f - 0.124875f * punch)) * x;
             const float l = std::clamp((std::log2(std::max(v, 1e-10f)) + 12.47393f) / 16.5f, 0.0f, 1.0f);

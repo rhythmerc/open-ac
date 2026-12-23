@@ -559,7 +559,7 @@ def main():
                  "--car", os.path.join(content_of(a, "cars", a.car), "cars", a.car), "--skin", a.skin, "--place", "AC_START_0", "--weather", a.weather, "--sun-angle",
                  str(a.sun_angle), "--cloud-seed", "1", "--no-hud", "--fov", str(a.fov), "--size", f"{WIDTH}x{HEIGHT}", "--sweep", listed,
                  "--shot", os.path.join(a.out, "ours"), *(["--weather-look", "enhanced", "--cloud-cover", "0"] if a.csp and not a.csp_display else []), *extra,
-                 *(["--lighting", "linear"] if a.csp and not a.csp_display else [])])
+                 *(["--lighting", "linear", "--exposure", "off"] if a.csp and not a.csp_display else [])]) # (as lit: no exposure or curve of ours)
     compose(a, views)
     print(os.path.join(a.out, "sheet.jpg"))
 

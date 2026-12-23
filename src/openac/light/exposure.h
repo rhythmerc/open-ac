@@ -20,11 +20,12 @@ struct ExposureTuning {
     bool by_head = false;            // the window about the way the head looks, not the way the car points
     bool by_eyes = true;             // met in the eyes' own picture, the cabin and all, about the way the head looks (not the reflection map)
     // How the brightest is bent short of white (render/shaders/expose.glsl): from 0.6 up, white at 4; the same with what was
-    // white held white; or a film-like curve over the whole picture, ACES's or AgX's (a trial).
-    enum class Curve { Soft, White, Aces, Agx };
-    static constexpr const char* kCurveNames[] = {"soft", "white", "aces", "agx"};
-    static constexpr int kCurves = 4;
-    Curve curve = Curve::Soft;
+    // white held white; or a film-like curve over the whole picture, ACES's or AgX's; or ACES's without its toe, which would take the
+    // night's dark to black (AcesNight). Set: the player's Tonemapping's (toned()); None: what is past white cut off.
+    enum class Curve { Set = -2, None = -1, Soft = 0, White, Aces, Agx, AcesNight };
+    static constexpr const char* kCurveNames[] = {"soft", "white", "aces", "agx", "aces-night"};
+    static constexpr int kCurves = 5;
+    Curve curve = Curve::Set;
     float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
     // By night (Look::night_exposure, and the curve with it or without): the night's levels are its look, so it is drawn
     // even where they are met alone, a lit place a little darker, and nothing much brighter; slower, for lamps going by.
@@ -32,15 +33,19 @@ struct ExposureTuning {
         float strength = 0.25f, target = -10.5f; // (even at an unlit circuit from the seat, the headlamps on)
         float darkest = 1, lightest = 0.5f;
         float seconds = 2.5f;
-        int curve = -1; // a Curve, or -1: none, what is past white cut off
+        Curve curve = Curve::Set;
         bool operator==(const Night&) const = default;
     } night;
+    // This with the curves not chosen by hand the player's Tonemapping's (Look::filmic): Filmic ACES's, by night without its toe;
+    // Neutral the white held, which by night, nothing brightened, leaves the light as it is.
+    ExposureTuning toned(bool filmic) const;
     // The curve as expose.glsl takes it, `far` (0 .. 1) of the way from the light as it is.
     static float shader_curve(Curve curve, float punch, float far);
     // The same at the night's share of the light, `at_night` (0: day .. 1): the day's (if `by_day`) going to the night's,
-    // each by way of the light as it is where they are not the same.
+    // each by way of the light as it is where they are not the same (but ACES's toe goes as the night comes).
     float shader_curve_at(float at_night, bool by_day) const;
-    // What the shader needs for it then (expose.glsl kCurves): 1 << the curve, 16 a gain without one (following by night), 0 nothing.
+    // What the shader needs for it then (expose.glsl kCurves): 1 << the curve, 16 a gain without one (following by night), 32
+    // ACES without its toe (with ACES's 4), 0 nothing.
     int curves_at(float at_night, bool by_day, bool by_night) const;
     bool operator==(const ExposureTuning&) const = default;
 };

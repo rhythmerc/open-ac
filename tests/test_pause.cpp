@@ -329,6 +329,12 @@ TEST(settings_keep_the_lighting) {
     write_text(file, "{\"hud\": true}");
     CHECK(launcher::read_settings(file).enhanced_lighting);
 
+    // Tonemapping: Filmic, or Neutral; chosen under Enhanced alone, kept through Vanilla.
+    PlayerSettings p;
+    CHECK(p.filmic && launcher::set_setting(p, "tonemapping", "neutral") && !p.filmic && !launcher::set_setting(p, "tonemapping", "bright"));
+    CHECK(launcher::set_setting(p, "lighting", "vanilla") && !launcher::set_setting(p, "tonemapping", "filmic") && !p.filmic);
+    CHECK(launcher::write_settings(file, p) && launcher::read_settings(file) == p);
+
     Look l = Look::enhanced();
     l.headlamps = Look::Headlamps::High;
     l.set_lighting(true);

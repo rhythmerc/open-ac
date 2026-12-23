@@ -99,9 +99,9 @@ They apply at once, behind the screen.
 
 | | PC | Headset |
 |---|---|---|
-| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting |
+| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting, Tonemapping |
 | Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
-| Picture | Lighting: Vanilla, Enhanced; MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 50, 60, 70, 80, 90%; Application Space Warp |
+| Picture | Lighting: Vanilla, Enhanced; Tonemapping: Filmic (ACES), Neutral (Reinhard); MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 50, 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics, Motion: Steering force, Wheel lock, Tires, Road, Hits, Gear shifts, ABS; Stick: Tires, Road, Hits, Gear shifts, ABS |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -138,6 +138,11 @@ They apply at once, behind the screen.
   lighting. Under Picture on a PC, View on the headset (no Picture tab there); at once in a drive. Shown as Enhanced while
   any of its switches is on (a mixture from the debug panel or the arguments, kept until it is changed). Kept as
   `"lighting"` in `settings.json`, as the look's lines in the Quest's `args.txt`; `--preset` after it wins (the baseline's vanilla).
+- **Tonemapping** (2026-12-22; Filmic by default): how Enhanced lighting bends the bright into what the display shows
+  (docs/LIGHTING.md "Exposure"); under Vanilla greyed and not to be chosen, the choice kept. Filmic (ACES) is ACES's curve,
+  by night without its toe; Neutral (Reinhard) is the light as it is, its white held. Below Lighting, at once in a drive (a
+  curve chosen in the debug panel gives way to it). Kept as `"tonemapping"` in `settings.json`, as `--tonemapping neutral` in the
+  Quest's `args.txt` (nothing for Filmic).
 - **Always show controls tutorial** ("Useful for demoing"; off by default): the first drive's hints beside the wheel
   ([DRIVING.md](DRIVING.md) "Hints") every drive, not only until they have been seen (`--tutorial-always`).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.

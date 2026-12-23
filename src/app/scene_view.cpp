@@ -170,7 +170,7 @@ launcher::PlayerSettings player_settings(const SceneOptions& o) {
     s.in_car = o.cockpit, s.hud = o.hud;
     s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
     s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size), s.grass = o.grass;
-    s.enhanced_lighting = o.look.lighting_on();
+    s.enhanced_lighting = o.look.lighting_on(), s.filmic = o.look.filmic;
     s.manual = o.manual, s.aids = o.aids, s.stick_assist = o.stick_assist;
     return s;
 }
@@ -188,6 +188,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
     if (s.reflections != now.reflections) o.reflection_size = S::texels(s.reflections);
     o.grass = s.grass;
     if (s.enhanced_lighting != now.enhanced_lighting) o.look.set_lighting(s.enhanced_lighting); // (a mixture kept until changed)
+    o.look.filmic = s.filmic;
     o.manual = s.manual, o.aids = s.aids, o.stick_assist = s.stick_assist;
 }
 
@@ -549,9 +550,10 @@ int run_scene(const SceneOptions& options) {
                     if (to.in_car != from.in_car || camera == Free) camera = to.in_car ? InCar : Chase;
                     if (to.msaa != from.msaa || to.taa != from.taa) resample = true;
                     if (to.reflections != from.reflections) reflect_again = true;
-                    if (to.enhanced_lighting != from.enhanced_lighting) { // (the drive's beams as they are now)
+                    if (to.enhanced_lighting != from.enhanced_lighting || to.filmic != from.filmic) { // (the drive's beams as they are now)
                         light::Look look = drive->look();
-                        look.set_lighting(to.enhanced_lighting);
+                        if (to.enhanced_lighting != from.enhanced_lighting) look.set_lighting(to.enhanced_lighting);
+                        look.filmic = to.filmic;
                         drive->set_look(look), opt.look = look;
                     }
                     input.set_manual(opt.manual), drive->set_aids(opt.aids); // (from now: a gear the player chose is kept)
