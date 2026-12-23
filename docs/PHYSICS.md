@@ -34,6 +34,10 @@ ours and is listed under "Our choices", to be compared with the game through the
   (a rail's top, a wall's) it meets side-on, and the ray goes on to the surface below. A tire in the air lands on
   whatever is under it. (open-ac's: with the ray alone, a wheel running beside a guardrail stood on the rail's top,
   its spring at the bump stop, and threw the car up at 8 m/s.)
+  A face nearly along the ray (its normal under 0.35 along the body's up) or as steep in the world, but for a road the
+  car is square to (a loop's), is a wall's and no ground. (A wheel through a rail stood on the rail's own face, whose
+  push held the car in it: 323 of 1,771 hits thrown at the rails round the Nordschleife in a Lotus 98T ended so in
+  0.6.0, none since.)
 - **What the arms carry**: the hardpoints (`WBCAR_*`, `WBTYRE_*`, `STRUT_CAR`) are solved at 25 travels
   (`suspension_kinematics`). The place under the wheel moves sideways and ahead as the wheel rises, so the tire's force
   along the ground pushes the wheel up or down by that slope: the roll centers, anti-dive and anti-squat. With the body
@@ -150,9 +154,12 @@ ours and is listed under "Our choices", to be compared with the game through the
   motion, and the downforce only the part across it, as lift is: along the body's up alone, a tumbling car was driven by
   its own wings, from 180 to 510 km/h in a third of a second. The motion is through the air: the wind's velocity taken
   off it ("Wind" below).
-- **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
-  to the roof) find the ground and walls the body reaches; each pushes back with a stiff, damped spring and
-  friction.
+- **Body contacts**: rays from the center of gravity to eighteen points of the car (`CarSim::find_body_points`) find the
+  ground and walls it reaches; each pushes back with a stiff, damped spring and friction, the damping never more than
+  stops the point within the step. At the wheels' height: the corners of its `collider.kn5` (the `INERTIA` box without
+  one), the middle of its nose and tail, and the tires' outer sides, front and rear, and halfway between. At the roof's:
+  the `INERTIA` box. (That box alone, before, was up to 0.8 m short of a car's ends and left the wheels outside: a
+  Lotus 98T's went through the Nordschleife's rails.)
 
 ## Wind (`src/openac/sim/wind.h`)
 

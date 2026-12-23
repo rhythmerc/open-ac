@@ -105,8 +105,8 @@ public:
     const Aids& aids() const { return aids_; }
     bool abs_working() const { return abs_.on; }
     bool traction_control_working() const { return tc_.on; }
-    // The ABS letting a wheel's brake go this step (feel/drivetrain.h: the ABS's pulse).
     double top_rpm() const { return top_rpm_; } // the limiter, or where the torque has all but died before it
+    // The ABS letting a wheel's brake go this step (feel/drivetrain.h: the ABS's pulse).
     bool abs_releasing() const { return abs_.on && (abs_.pass[0] < 1 || abs_.pass[1] < 1 || abs_.pass[2] < 1 || abs_.pass[3] < 1); }
 
     // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the
@@ -187,7 +187,13 @@ private:
     CarSpec spec_;
     const Ground& ground_;
     CarState s_;
-    std::array<bool, 12> body_was_touching_{}; // each body point, the step before
+    // The body's points against the ground and walls, body frame (docs/PHYSICS.md "Body contacts"), the box they are in,
+    // and which touched the step before.
+    static constexpr size_t kBodyPoints = 18;
+    std::array<V3, kBodyPoints> body_points_{};
+    V3 body_lo_, body_hi_;
+    std::array<bool, kBodyPoints> body_was_touching_{};
+    void find_body_points();
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     static constexpr double kNoShift = 1e9;
