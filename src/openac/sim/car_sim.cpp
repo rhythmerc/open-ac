@@ -32,6 +32,9 @@ constexpr double kBodyFriction = 0.5;
 // tire to roll onto it (a kerb is less). Higher (a rail's top, a wall's) it meets the tire side-on: the ground is the next
 // surface below. A tire in the air lands on anything.
 constexpr double kClimb = 0.75;
+// The least of a face's normal along the body's up that a tire stands on (some 70 degrees from it): steeper, a wall's. So
+// is one as steep in the world, however the car leans on it, but for a road that it is square to (a loop's).
+constexpr double kSteepest = 0.35, kSquare = 0.8;
 constexpr double kPi = 3.14159265358979323846;
 
 double rad(double degrees) { return degrees * kPi / 180; }
@@ -125,6 +128,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
         while (top_rpm_ > spec_.idle_rpm && lut(spec_.torque, top_rpm_) < 0.1 * peak) top_rpm_ -= 10;
     set_aids(aids_);
     find_rest();
+    find_body_points();
 }
 
 void CarSim::set_wet(double wetness, double water) {
@@ -374,16 +378,20 @@ void CarSim::step(const Controls& c) {
         const V3 design = s_.position + R * co.design;
         const double reach = ax.bumpstop_up + ax.bumpstop_dn + 2 * t.radius;
         const V3 from = design + up * (ax.bumpstop_up + t.radius);
+        // A face along the ray is no ground, but a wall's: the ray, begun behind a rail the wheel is against, comes out
+        // through it, and the car stood on it, pushed on into the rail and held there.
+        const double bottom = w.hub.y - t.radius;
+        const auto ground = [&](const RayHit& h) {
+            const double square = dot(h.normal, up);
+            return square > kSteepest && (std::fabs(h.normal.y) > kSteepest || square > kSquare) && !(w.contact && h.point.y - bottom > kClimb * t.radius);
+        };
         auto hit = ground_.cast(from, -up, reach);
-        if (w.contact) {
-            const double bottom = w.hub.y - t.radius;
-            for (int k = 0; k < 4 && hit && hit->point.y - bottom > kClimb * t.radius; ++k) {
-                const double past = hit->distance + 0.02;
-                hit = ground_.cast(from - up * past, -up, reach - past);
-                if (hit) hit->distance += past;
-            }
-            if (hit && hit->point.y - bottom > kClimb * t.radius) hit.reset();
+        for (int k = 0; k < 4 && hit && !ground(*hit); ++k) {
+            const double past = hit->distance + 0.02;
+            hit = ground_.cast(from - up * past, -up, reach - past);
+            if (hit) hit->distance += past;
         }
+        if (hit && !ground(*hit)) hit.reset();
         // The travel at which the tire carries what the wheel does: its hub, springs, arms, the anti-roll bar and the
         // dampers at the speed that travel takes, all at once (the other wheel's from the step before). Off the ground it
         // drops as its dampers let it.
@@ -645,39 +653,44 @@ void CarSim::step(const Controls& c) {
         apply(way * (-q * cd) - (up - way * dot(up, way)) * (q * cl), s_.position + arm);
     }
 
-    // The body against the ground and walls: rays from the center of gravity to points on a box.
+    // The body against the ground and walls: rays from the center of gravity to its points.
     {
-        const double w = spec_.inertia_box[0] / 2, l = spec_.inertia_box[2] / 2;
-        const double low = std::min(corners_[0].design.y, corners_[2].design.y);
-        const double high = low - spec_.front.tyre.radius + spec_.inertia_box[1];
         s_.body_touching = s_.ground_touching = s_.car_touching = false, s_.body_slide = s_.car_slide = 0;
         // (the rays' box along the world's axes: mostly nothing is in it)
-        const double bottom = std::min({low, high, 0.0}), top = std::max({low, high, 0.0});
-        const V3 middle = s_.position + up * ((bottom + top) / 2);
-        auto half = [&](const V3& row) { return std::fabs(row.x) * w + std::fabs(row.y) * (top - bottom) / 2 + std::fabs(row.z) * l; };
+        const V3 middle = s_.position + R * ((body_lo_ + body_hi_) * 0.5), across = (body_hi_ - body_lo_) * 0.5;
+        auto half = [&](const V3& row) { return std::fabs(row.x) * across.x + std::fabs(row.y) * across.y + std::fabs(row.z) * across.z; };
         const V3 size{half(R.r[0]), half(R.r[1]), half(R.r[2])};
         const bool clear = ground_.nothing_in(middle - size, middle + size);
         if (clear) body_was_touching_ = {};
-        for (int p = 0; p < 12 && !clear; ++p) {
-            const bool was = body_was_touching_[size_t(p)];
-            body_was_touching_[size_t(p)] = false;
-            const double x = (p & 1) ? w : -w, y = (p & 2) ? high : low;
-            const double z = p < 8 ? ((p & 4) ? l : -l) : 0;
-            const V3 tip = s_.position + R * V3{x, y, z};
-            const V3 d = tip - s_.position;
+        std::array<std::optional<RayHit>, kBodyPoints> hits;
+        size_t touching = 0;
+        for (size_t p = 0; p < kBodyPoints && !clear; ++p) {
+            const V3 d = R * body_points_[p];
             const double len = length(d);
-            const auto hit = ground_.cast(s_.position, d / len, len);
+            hits[p] = ground_.cast(s_.position, d / len, len);
+            touching += hits[p].has_value();
+        }
+        const M3 turns = touching ? R * inertia_inv_ * R.transposed() : M3{};
+        for (size_t p = 0; p < kBodyPoints && !clear; ++p) {
+            const bool was = body_was_touching_[p];
+            body_was_touching_[p] = false;
+            const auto& hit = hits[p];
             if (!hit) continue;
-            const double depth = len - hit->distance;
-            const V3 vp = s_.velocity + cross(s_.angular_velocity, tip - s_.position);
+            const V3 arm = R * body_points_[p], tip = s_.position + arm;
+            const double depth = length(arm) - hit->distance;
+            const V3 vp = s_.velocity + cross(s_.angular_velocity, arm);
             const double vn = dot(vp, hit->normal);
-            const double fn = std::max(0.0, kBodyStiffness * m * depth - kBodyDamping * m * vn);
+            // (no more damping than stops what the point moves within the step, all the touching points together: more
+            // would throw it back)
+            const V3 lever = cross(arm, hit->normal);
+            const double moves = 1 / (1 / m + dot(lever, turns * lever)), damping = std::min(kBodyDamping * m, moves / (dt * double(touching)));
+            const double fn = std::max(0.0, kBodyStiffness * m * depth - damping * vn);
             const V3 vt = vp - hit->normal * vn;
             const double st = length(vt);
             V3 f = hit->normal * fn;
-            if (st > 1e-4) f -= vt / st * std::min(kBodyFriction * fn, kBodyDamping * m * st);
+            if (st > 1e-4) f -= vt / st * std::min(kBodyFriction * fn, damping * st);
             apply(f, tip);
-            body_was_touching_[size_t(p)] = true;
+            body_was_touching_[p] = true;
             if (!s_.body_touching || st > s_.body_slide) s_.body_point = hit->point;
             s_.body_touching = s_.ground_touching = true, s_.body_slide = std::max(s_.body_slide, st);
             if (!was && -vn > s_.impact) {
@@ -728,6 +741,36 @@ void CarSim::touched(const V3& at, const V3& normal, double approach, double sli
     s_.impact = approach, s_.impact_point = at, s_.impact_by_car = true;
     const double v = length(s_.velocity);
     s_.impact_angle = v > 1e-3 ? std::acos(std::clamp(std::fabs(dot(s_.velocity / v, normal)), 0.0, 1.0)) * 180 / kPi : 0;
+}
+
+void CarSim::find_body_points() {
+    // Its corners by its hull: low at the wheels' height, as wide as it is within 0.5 m of each end, and in the middle of
+    // each end; at the roof by the inertia's box, no longer than the hull. Then the tires' outer sides, their fronts and
+    // backs, and halfway between: an open-wheeler's wheels stand out from its body.
+    const CarReach reach = car_reach(spec_);
+    const double low = std::min(corners_[0].design.y, corners_[2].design.y), high = low - spec_.front.tyre.radius + spec_.inertia_box[1];
+    double ahead = 0, behind = 0; // half widths at the ends
+    for (const auto& p : spec_.hull) {
+        if (p[2] > reach.front - 0.5) ahead = std::max(ahead, std::fabs(double(p[0])));
+        if (-p[2] > reach.back - 0.5) behind = std::max(behind, std::fabs(double(p[0])));
+    }
+    size_t n = 0;
+    const auto add = [&](double x, double y, double z) { body_points_[n++] = {x, y, z}; };
+    const double roof = spec_.inertia_box[0] / 2, along = spec_.inertia_box[2] / 2;
+    const auto outer = [&](size_t i) { return std::fabs(corners_[i].design.x) + corners_[i].axle->tyre.width / 2; };
+    const double front = outer(0), rear = outer(2), side = std::max({front, rear, reach.side});
+    const double front_z = corners_[0].design.z + 0.7 * spec_.front.tyre.radius, rear_z = corners_[2].design.z - 0.7 * spec_.rear.tyre.radius;
+    for (const double s : {-1.0, 1.0}) {
+        add(s * ahead, low, reach.front), add(s * behind, low, -reach.back);
+        add(s * front, low, front_z), add(s * rear, low, rear_z), add(s * side, low, (front_z + rear_z) / 2);
+        add(s * roof, high, std::min(along, reach.front)), add(s * roof, high, -std::min(along, reach.back)), add(s * roof, high, 0);
+    }
+    add(0, low, reach.front), add(0, low, -reach.back);
+    body_lo_ = body_hi_ = {};
+    for (const V3& p : body_points_) {
+        body_lo_ = {std::min(body_lo_.x, p.x), std::min(body_lo_.y, p.y), std::min(body_lo_.z, p.z)};
+        body_hi_ = {std::max(body_hi_.x, p.x), std::max(body_hi_.y, p.y), std::max(body_hi_.z, p.z)};
+    }
 }
 
 std::array<float, 16> CarSim::model_matrix() const {

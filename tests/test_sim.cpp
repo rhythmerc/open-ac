@@ -205,36 +205,75 @@ TEST(sim_car_settles) {
     CHECK(s.wheels[0].load > s.wheels[2].load); // 60% on the front
 }
 
-// Rolling at 20 m/s with its wheels' line over a strip standing on the road, the body (1 m wide, as an open-wheeler's)
-// between the two: a rail 0.5 m high (over ¾ of the tire's 0.3 m radius) is met side-on, the car going on along the road
-// as before; a kerb 5 cm high is rolled onto.
-TEST(sim_car_rolls_onto_a_kerb_not_a_rail) {
-    for (const double high : {0.5, 0.05}) {
-        TrackCollision ground({{"ROAD", 1.0f}});
-        auto quad = [&](const V3& a, const V3& b, const V3& c, const V3& d) { ground.add_triangle(a, b, c, 0), ground.add_triangle(a, c, d, 0); };
-        quad({-20, 0, -50}, {20, 0, -50}, {20, 0, 500}, {-20, 0, 500});
-        for (const double x : {-0.725, 0.725}) { // under each side's wheels, from 10 m ahead
-            const double x0 = x - 0.1, x1 = x + 0.1, y = high;
-            quad({x0, y, 10}, {x1, y, 10}, {x1, y, 500}, {x0, y, 500});
-            quad({x0, 0, 10}, {x0, y, 10}, {x0, y, 500}, {x0, 0, 500}), quad({x1, 0, 10}, {x1, y, 10}, {x1, y, 500}, {x1, 0, 500});
-            quad({x0, 0, 10}, {x1, 0, 10}, {x1, y, 10}, {x0, y, 10});
-        }
-        ground.build();
+namespace {
+// A road, and what stands on it, as the model of an open-wheeler (its body 1 m wide, between its wheels) meets it.
+struct RailRoad {
+    TrackCollision ground{{{"ROAD", 1.0f}}};
+    RailRoad() { quad({-20, 0, -50}, {20, 0, -50}, {20, 0, 500}, {-20, 0, 500}, 0); }
+    void quad(const V3& a, const V3& b, const V3& c, const V3& d, int surface) { ground.add_triangle(a, b, c, surface), ground.add_triangle(a, c, d, surface); }
+    static CarSpec open_wheeler() {
         auto files = small_car_files();
         const std::string wide = "INERTIA=1.7,", narrow = "INERTIA=1.0,";
         files["car.ini"].replace(files["car.ini"].find(wide), wide.size(), narrow);
-        CarSim car(read_car_spec(files, "open"), ground);
-        car.place({0, 0, 0}, {0, 0, 1});
-        run(car, {}, 1);
-        car.set_motion({0, 0, 20}, {});
-        double rose = 0, highest = 0;
-        for (int i = 0, n = int(2 / CarSim::kStep); i < n; ++i) {
-            car.step({});
-            rose = std::max(rose, car.state().velocity.y), highest = std::max(highest, car.state().position.y);
-        }
-        if (high > 0.3) CHECK(rose < 0.5 && highest < car.rest_height() + 0.05 && car.state().position.z > 30);
-        else CHECK(highest > car.rest_height() + 0.03 && highest < car.rest_height() + 0.1);
+        return read_car_spec(files, "open");
     }
+};
+} // namespace
+
+// A kerb 5 cm high under its wheels is rolled onto.
+TEST(sim_car_rolls_onto_a_kerb) {
+    RailRoad road;
+    for (const double x : {-0.725, 0.725}) road.quad({x - 0.1, 0.05, 10}, {x + 0.1, 0.05, 10}, {x + 0.1, 0.05, 500}, {x - 0.1, 0.05, 500}, 0);
+    road.ground.build();
+    CarSim car(RailRoad::open_wheeler(), road.ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 1);
+    car.set_motion({0, 0, 20}, {});
+    double highest = 0;
+    for (int i = 0, n = int(2 / CarSim::kStep); i < n; ++i) car.step({}), highest = std::max(highest, car.state().position.y);
+    CHECK(highest > car.rest_height() + 0.03 && highest < car.rest_height() + 0.1);
+}
+
+// Thrown at a rail (0.7 m high with a top, or a tall face alone, as the Nordschleife's), its wheels end on their side of
+// it (of the tall one never past it), it is not thrown up, and it drives away after. (Its body stopped at its own sides and the wheels went
+// through; there they stood on the rail's face, which held the car in it.)
+TEST(sim_car_is_not_caught_in_a_rail) {
+    for (const bool topped : {true, false})
+        for (const double degrees : {10.0, 30.0, 60.0})
+            for (const double lean : {0.0, 0.03}) { // (the face leaning over the road by so much of its height)
+                RailRoad road;
+                const double x = 3, high = topped ? 0.7 : 1.2, over = x - lean * high;
+                const int wall = 1;
+                road.quad({x, 0, -50}, {over, high, -50}, {over, high, 500}, {x, 0, 500}, wall);
+                if (topped) road.quad({over, high, -50}, {over + 0.3, high, -50}, {over + 0.3, high, 500}, {over, high, 500}, wall);
+                road.ground.build();
+                CarSim car(RailRoad::open_wheeler(), road.ground);
+                const double a = degrees * 3.14159265 / 180;
+                const V3 way{std::sin(a), 0, std::cos(a)};
+                car.place({0, 0, 0}, way);
+                run(car, {}, 0.5);
+                car.set_motion(way * (topped ? 20 : 30), {}); // (faster at the low one, this car goes over it)
+                double rose = 0, past = 0;
+                Controls c;
+                c.brake = 1;
+                for (int i = 0, n = int(5 / CarSim::kStep); i < n; ++i) {
+                    car.step(c);
+                    rose = std::max(rose, car.state().velocity.y);
+                    for (const WheelState& w : car.state().wheels)
+                        if (!topped || i == n - 1) past = std::max(past, w.hub.x - x); // (kicked up, one may be over the low rail for a moment)
+                }
+                CHECK(rose < 4 && past < 0.05 && car.speed() < 0.1);
+                double away = 0;
+                const CarState rest = car.state();
+                for (const int gear : {-1, 1}) {
+                    car.set_state(rest);
+                    Controls go;
+                    go.throttle = 0.5, go.select_gear = gear, go.auto_shift = false;
+                    for (int i = 0, n = int(4 / CarSim::kStep); i < n; ++i) car.step(go), go.select_gear = Controls::kKeepGear;
+                    away = std::max(away, length(car.state().position - rest.position));
+                }
+                CHECK(away > 3);
+            }
 }
 
 namespace {

@@ -185,7 +185,13 @@ private:
     CarSpec spec_;
     const Ground& ground_;
     CarState s_;
-    std::array<bool, 12> body_was_touching_{}; // each body point, the step before
+    // The body's points against the ground and walls, body frame (docs/PHYSICS.md "Body contacts"), the box they are in,
+    // and which touched the step before.
+    static constexpr size_t kBodyPoints = 18;
+    std::array<V3, kBodyPoints> body_points_{};
+    V3 body_lo_, body_hi_;
+    std::array<bool, kBodyPoints> body_was_touching_{};
+    void find_body_points();
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
