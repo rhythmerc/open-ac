@@ -41,6 +41,12 @@ layout(location = 5) in vec3 v_model_light; // xy: across the ground in the mode
 layout(location = 6) in mediump vec3 v_bent;
 layout(location = 7) flat in int v_view;
 
+// An interpolated direction made a unit long. Between corners that face opposite ways it passes through 0, and in half
+// precision the square of its length is 0 well before: normalize() then gives what is not a number. One such pixel in the
+// reflection map took all the small levels of its face with it, and Vanilla drew what mirrors them black (a guard rail's grooves).
+// (The least 1e-4: below half precision's 6.1e-5 the Quest takes it as 0, and nothing is held.)
+mediump vec3 unit(mediump vec3 d) { return d * inversesqrt(max(dot(d, d), 1e-4)); }
+
 layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
 layout(set = 2, binding = 1) uniform mediump sampler2D u_mask; // the details' weights, or the material's txMaps
 layout(set = 2, binding = 2) uniform mediump sampler2D u_detail_r;
@@ -493,7 +499,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     if (open_sky < 0.99) {
         const mediump float edge = sqrt(1.0 - open_sky);
         k = (towards.w * mix(kLightBounce, 1.0, open_sky) +
-             max(facing, 0.0) * mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, normalize(v_bent))))) * per;
+             max(facing, 0.0) * mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, unit(v_bent))))) * per;
     }
     diffuse += lit.rgb * k;
     if (lit.a > 0.0 && facing > 0.0) {
@@ -504,7 +510,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #elif !defined(NO_LIGHTS)
     const bool covered = open_sky < 0.99;
     const mediump float edge = sqrt(1.0 - open_sky);
-    const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
+    const mediump vec3 bent = covered ? unit(v_bent) : vec3(0.0, 1.0, 0.0);
 #ifdef DRAW_LIGHTS
     { // The draw's own list, uniform over it: each pixel all of them (no tiles, no 2 x 2 sharing).
     mediump vec4 lit = vec4(0.0), shine = vec4(0.0);
@@ -787,7 +793,7 @@ void main() {
     // a wet road's) held across the shadow maps' reads, they took the eyes' shader past 12 registers (the GPU's own
     // compiler's count, Mesa's for the Quest 3's Adreno 740: 16 registers, 6 waves at once against 8). Where a detail normal
     // map may turn the pixel to the sun, whichever way the mesh faces.
-    const mediump vec3 shape = normalize(v_normal); // (the mesh's: where its shadows are looked up, n with a detail normal map)
+    const mediump vec3 shape = unit(v_normal); // (the mesh's: where its shadows are looked up, n with a detail normal map)
     const mediump vec4 to_sun = sun; // (its direction and strength in half precision; full in the uniforms, for the sky's disc)
     const mediump float sun_facing = max(dot(shape, to_sun.xyz), 0.0);
     const bool detail_normals = layers.x > 1.5 && layers.x < 2.5 && scale_v.z > 0.5;
@@ -943,8 +949,9 @@ void main() {
         const mediump vec3 nw = pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n;
 #endif
         // (n.v held to 1: in half precision it comes out a little over where a surface faces the eye, and the power of
-        // what is then below 0 is not a number, drawn black where added in display space: Vanilla in the headset.)
-        const mediump float glance = 1.0 - clamp(dot(nw, v), 0.0, 1.0);
+        // what is then below 0 is not a number, drawn black where added in display space: Vanilla in the headset. Nor quite 0:
+        // its power by an exponent of 0, which materials have, is not a number either.)
+        const mediump float glance = max(1.0 - max(dot(nw, v), 0.0), 1e-3);
         mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
         const vec3 r = reflect(-v, nw);
         // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
@@ -952,7 +959,7 @@ void main() {
         mediump float sky_seen = 1.0;
         if (open_sky < 0.99) {
             const mediump float edge = sqrt(1.0 - open_sky);
-            sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
+            sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, unit(v_bent)));
         }
         share *= mirror * sky_seen;
         const mediump float water_share = water_cap > 0.0 ? min(0.02 + 0.98 * pow(glance, 5.0), water_cap) : 0.0;
