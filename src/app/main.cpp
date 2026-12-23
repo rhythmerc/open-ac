@@ -282,6 +282,8 @@
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --dark-shadows on|off                                its shadows drawn while it gives no light too (off: left out)
+//   --light-shadows on|off                               the cars' shadows from simpler meshes (docs/PLAN.md "What casts"): on on the
+//                                                        Quest, else off
 //   --moon-shadows on|off                                the moon's shadows by night (on)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
@@ -1110,6 +1112,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--dark-shadows" && i + 1 < argc) scene.dark_shadows = headset.dark_shadows = std::string(argv[++i]) == "on";
         else if (a == "--moon-shadows" && i + 1 < argc) scene.moon_shadows = headset.moon_shadows = std::string(argv[++i]) != "off";
+        else if (a == "--light-shadows" && i + 1 < argc) scene.light_shadows = headset.light_shadows = std::string(argv[++i]) != "off";
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;
             if (std::sscanf(argv[++i], "%f,%f,%f", &r[0], &r[1], &r[2]) != 3 || !(r[0] > 0 && r[1] > r[0] && r[2] > r[1])) r[0] = 0;

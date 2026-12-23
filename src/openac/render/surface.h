@@ -7,6 +7,7 @@ namespace openac::render {
 
 struct MeshSurface {
     bool casts_shadows = true;
+    bool in_shadow_mesh = false; // its model's shadow mesh has it (render/shadow_mesh.h): that one casts for it
     float shadow_ref = -1;     // the alpha its shadow's pixels must pass; below 0: the same as the mesh's own
     bool takes_shadows = true; // false: the sun lights it through whatever stands before it (AC's trees)
     // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes, weighed by the view's FOV:

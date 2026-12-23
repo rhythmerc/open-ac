@@ -696,16 +696,18 @@ GPU ms a frame, the mean and the slowest after the first seconds (the frame has 
 At 160 m the inside of the Eiger's tunnel was sunlit until close; from 300 it is dark as it comes into view. The other cars'
 shadows, with those 24 cars: none 22.8 ms, to 50 m 23.5, to 100 m 23.5.
 
-**What casts, looked at 2026-12-23** (on the PC, tried and not built; the Quest's time not measured). From the back of a
-grid of 24 at Highlands, in a mod of 349K triangles, the shadow maps draw 598K triangles a frame: the player's car 334K,
-the others 251K, the track 13K. Two things bring that to 183K, the cabin's picture as it was (0.26% of its pixels more than 8 of 255 off
-at 13:15, 0.03% at 17:00, all along shadows' edges):
+**What casts** (2026-12-23; `--light-shadows on|off`, the debug panel's Light › Shadow LOD; on on the Quest, off on a PC, whose
+picture stays as it was). From the back of a grid of 24 at Highlands, in a mod of 349K triangles, the shadow maps drew 598K
+triangles in 950 draws a frame: the player's car 334K in 426, the others 251K in 518, the track 13K. Now 127K in 270:
 
-- The other cars cast from their plainest level instead of the one before: 251K to 51K. Their map's texels are 10 cm, and
-  that level moves nothing by more than 7 (made ones, at the Quest's detail).
-- The player's car casts from a copy of each opaque mesh simplified by place alone, nothing moved by more than 3 mm (the
-  map's texels are 2 to 3 mm, read over four): 334K to 119K. 2 mm: 145K of 343K; 5 mm: 110K. Leaving out meshes under 3 cm
-  besides: fewer than 1K more, 36 fewer draws.
+- The player's car casts from one mesh made as it loads (`render/shadow_mesh.h`), and one for each part that turns: its
+  opaque meshes, places alone, simplified until something would move by more than 3 mm (the map's texels are 2 to 3 mm, read
+  over four): 63K triangles in 13 draws. Its cut-out meshes cast as they are.
+- The other cars cast from their plainest level instead of the one before: 51K. Their map's texels are 10 cm, and that
+  level moves nothing by more than 7 (made ones, at the Quest's detail).
+
+The cabin's picture: 0.27% of its pixels more than 8 of 255 off at 13:15, 0.01% at 17:00, along shadows' edges. The
+Quest's time is not measured yet.
 
 The heaviest stretch of Magione at 72 Hz is the one after the first turn, 150 to 450 m along the AI line, facing the
 pit straight's buildings (`--place <metres>`; `--glide <km/h>` carries the car along the line, for a pass as a driver

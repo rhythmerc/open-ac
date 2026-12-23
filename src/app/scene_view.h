@@ -77,6 +77,7 @@ struct SceneOptions {
     bool join_draws = true;   // ForwardRenderer::set_join_draws (HeadsetOptions::join_draws)
     int lights_per_tile = 16; // the most lights a tile holds (render::LightTiles; HeadsetOptions::lights_per_tile)
     float shadow_reach[3] = {}; // m: the track's cascades' (render::ShadowOptions::distance; 0: as they are)
+    bool light_shadows = OtherCarsOptions::kLight; // the cars' from lighter meshes (render::ShadowOptions::light)
     float others_shadows = -1; // m: how far the other cars cast theirs (render::ShadowOptions::travelling; -1: as it is)
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6)

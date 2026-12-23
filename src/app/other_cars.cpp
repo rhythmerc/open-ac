@@ -58,8 +58,13 @@ struct OtherCars::Model {
     std::vector<gr::Vec3> headlamps; // where its headlamps shine from (light::headlamp_places, its nearest level's)
     std::string driver;   // its driver model's name (OtherCars::drivers_), empty none
     int driver_copy = -1; // which of that model's copies is posed in this car
-    // The level that casts every one's shadow: the plainest but one (the plainest is made for 200 m and more).
-    size_t caster() const { return levels.size() > 1 ? levels.size() - 2 : 0; }
+    // How a level casts: the plainest every one's shadow while the shadows are light (their map's texels are 10 cm, more
+    // than it is off by; docs/PLAN.md "What casts"), else the plainest but one.
+    render::ForwardRenderer::Item::Casts casts(size_t level) const {
+        using Casts = render::ForwardRenderer::Item::Casts;
+        if (levels.size() < 2) return Casts::Always;
+        return level + 1 == levels.size() ? Casts::WhenLight : level + 2 == levels.size() ? Casts::WhenWhole : Casts::Never;
+    }
 };
 
 namespace {
@@ -401,7 +406,7 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
                 if (part) item.shown = &l.drawn.wheel_meshes[part - 1];
                 else if (!p.glow[k].empty()) item.glow = &p.glow[k];
                 item.travels = true, item.hidden = true; // (until look_from())
-                item.casts = k == m.caster() ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
+                item.casts = m.casts(k);
             }
         }
         // Its driver (inside the car: no shadow of its own), shown by look_from().
@@ -523,7 +528,7 @@ void OtherCars::casting(const Placed& p, bool on, std::vector<render::ForwardRen
     size_t n = p.first_item;
     for (size_t k = 0; k < model.levels.size(); ++k)
         for (size_t part = 0; part < model.levels[k].items() && n < items.size(); ++part, ++n)
-            if (k == model.caster()) items[n].casts = on ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
+            items[n].casts = on ? model.casts(k) : render::ForwardRenderer::Item::Casts::Never;
 }
 
 void OtherCars::hide(size_t i, std::vector<render::ForwardRenderer::Item>& items) {

@@ -141,7 +141,7 @@ private:
         size_t shadow_item = 0; // its ambient shadows' first (CarShadows::items() of them)
         std::vector<std::vector<std::array<float, 4>>> glow; // per level, per mesh: its lamps' emission (Item::glow)
     };
-    // Its caster level's items cast its shadow (out on the road) or not (away: hide()).
+    // Its casting levels' items cast its shadow (out on the road) or not (away: hide()).
     void casting(const Placed& p, bool on, std::vector<render::ForwardRenderer::Item>& items) const;
     std::vector<std::unique_ptr<Model>> models_;
     std::vector<int> model_of_; // each car asked for: its model, -1 none

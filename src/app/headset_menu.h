@@ -68,6 +68,7 @@ public:
         bool grass = false;       // a track's grass and bushes (HeadsetOptions::grass)
         bool draw_nearest = true; // HeadsetOptions::draw_nearest
         bool moon_shadows = true; // HeadsetOptions::moon_shadows
+        bool light_shadows = false; // HeadsetOptions::light_shadows
         int anisotropy = 4;       // HeadsetOptions::anisotropy: 1 (off), 2, 4, 8 or 16
         bool can_anisotropy = true; // (read) the GPU filters so
         bool draw_choice = false; // (read) the track has a choice of it: read whole

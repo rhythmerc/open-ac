@@ -266,6 +266,9 @@ struct ShadowOptions {
     // Cast by the moon too, where its light is the scene's (Lighting::Sky::glow set); false: none by night, its light
     // falling everywhere.
     bool moon = true;
+    // The cars' shadows from lighter meshes: the player's from its shadow mesh (render/shadow_mesh.h), the others' from
+    // their plainest level (Item::Casts). False: from the player's own meshes, and the others' level before that.
+    bool light = false;
 };
 
 struct ReflectionOptions {
@@ -348,6 +351,7 @@ public:
     bool prepare_samples(SDL_GPUSampleCount samples);
     SDL_GPUSampleCount samples() const { return target_.samples; }
     void set_skip_dark_shadows(bool on) { shadow_options_.skip_dark = on; }
+    void set_light_shadows(bool on) { shadow_options_.light = on; }
     void set_moon_shadows(bool on) { shadow_options_.moon = on; }
     bool moon_shadows() const { return shadow_options_.moon; }
 
@@ -372,8 +376,13 @@ public:
         // A thing of the world that goes its own way (another car), not with the eyes: drawn as the world is, with its own
         // motion and its shadow in the travelling items' map; not in the reflection map. (Not with `moves`.)
         bool travels = false;
-        enum class Casts { AsDrawn, Always, Never };
-        Casts casts = Casts::AsDrawn; // Always: hidden too (one detail level casts for all)
+        // Always: hidden too (one detail level casts for all); WhenLight, WhenWhole: so while ShadowOptions::light is on, or
+        // off, and not at all else.
+        enum class Casts { AsDrawn, Always, Never, WhenLight, WhenWhole };
+        Casts casts = Casts::AsDrawn;
+        bool casting(bool light) const {
+            return casts == Casts::AsDrawn ? !hidden : casts == Casts::Always || casts == (light ? Casts::WhenLight : Casts::WhenWhole);
+        }
         bool has(size_t mesh) const { return !shown || (mesh < shown->size() && (*shown)[mesh]); } // (hidden or not)
         bool drawn(size_t mesh) const { return !hidden && has(mesh); }
     };

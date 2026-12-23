@@ -685,13 +685,17 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Sun glare", &live.look.sun_glare);
     ImGui::SetItemTooltip("The sun's disc and its glare, clouds before it lit through, the sky about it no longer flat white");
     ImGui::SameLine();
+    ImGui::Checkbox("Shadow LOD", &live.light_shadows);
+    ImGui::SetItemTooltip("The cars' shadows drawn from simpler meshes: ours within 3 mm, the others' plainest level; off: from the "
+                          "meshes drawn");
     ImGui::Checkbox("Sun haze", &live.look.sun_haze);
     ImGui::SetItemTooltip("Far things go into a bright, warm haze towards the sun, the weather's own away from it");
-    ImGui::Checkbox("Real sky", &live.look.simulated_sky);
-    ImGui::SetItemTooltip("The day's sky from the sunlight the air scatters, as bright as the weather's");
     ImGui::SameLine();
     ImGui::Checkbox("Cloud shade", &live.look.cloud_shade);
     ImGui::SetItemTooltip("The clouds' shadows where each falls on the track; off: all of it darker as one passes the car");
+    ImGui::Checkbox("Real sky", &live.look.simulated_sky);
+    ImGui::SetItemTooltip("The day's sky from the sunlight the air scatters, as bright as the weather's");
+    ImGui::SameLine();
     ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
     ImGui::Checkbox("Moon shadows", &live.moon_shadows);

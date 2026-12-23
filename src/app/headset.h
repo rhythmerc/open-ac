@@ -13,6 +13,7 @@
 //   was given while this one stays in view, then drives it; with a new resolution it starts the headset's session again
 //   too (the drive read again).
 
+#include "app/other_cars.h"
 #include "openac/feel/haptics.h"
 #include "openac/launcher/settings.h"
 
@@ -100,6 +101,7 @@ struct HeadsetOptions {
     bool dark_shadows = false; // SceneOptions::dark_shadows
     bool moon_shadows = true;  // SceneOptions::moon_shadows (the debug panel's Light › Moon shadows)
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
+    bool light_shadows = OtherCarsOptions::kLight; // SceneOptions::light_shadows (the debug panel's Light › Shadow LOD)
     float others_shadows = -1; // SceneOptions::others_shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6; the panel's setting)

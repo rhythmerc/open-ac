@@ -7,6 +7,7 @@
 
 #include "base/file.h"
 #include "openac/formats/ac/kn5_write.h"
+#include "openac/render/shadow_mesh.h"
 #include "openac/stream/pack_jobs.h"
 
 #include <cmath>
@@ -95,4 +96,50 @@ TEST(car_lods_built_where_a_car_lacks_them) {
     // A light car has only its lower levels made.
     const app::LodsBuilt s = app::build_lods(small, o, quiet, go);
     CHECK(s.before == 0 && s.levels == 3 && !app::light_model(small + "/car.kn5") && !app::lods_wanted(small, o).any());
+}
+
+TEST(car_shadow_mesh_of_its_opaque_meshes) {
+    namespace scene = gt3r::scene;
+    namespace render = openac::render;
+    // A flat sheet of 20 x 20 quads two units across, each quad's vertices its own; its transform doubles it and lifts it.
+    const auto sheet = [](gt3r::u32 flags) {
+        scene::Mesh m;
+        m.transform = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 5, 0, 1};
+        for (int j = 0; j < 20; ++j)
+            for (int i = 0; i < 20; ++i) {
+                const gt3r::u32 v = gt3r::u32(m.vertices.size());
+                for (int k = 0; k < 4; ++k) {
+                    scene::Vertex x{};
+                    x.pos[0] = float(i + (k & 1)) / 10 - 1, x.pos[2] = float(j + (k >> 1)) / 10 - 1, x.uv[0] = float(k);
+                    m.vertices.push_back(x);
+                }
+                for (const gt3r::u32 k : {0u, 2u, 1u, 1u, 2u, 3u}) m.indices.push_back(v + k);
+            }
+        scene::Primitive p;
+        p.index_count = gt3r::u32(m.indices.size()), p.flags = flags;
+        m.primitives = {p};
+        return m;
+    };
+    scene::Model model;
+    model.meshes = {sheet(0), sheet(scene::kAlphaTest), sheet(scene::kAlphaBlend), sheet(0), sheet(0), sheet(0)};
+    std::vector<render::MeshSurface> surfaces(6);
+    surfaces[3].casts_shadows = false, surfaces[4].lod_out = 10;
+    const scene::Mesh m = render::shadow_mesh(model, surfaces, render::kShadowMeshMoves);
+    // The first and the last: a few triangles each, still the whole sheets where they stand.
+    CHECK(surfaces[0].in_shadow_mesh && !surfaces[1].in_shadow_mesh && !surfaces[2].in_shadow_mesh && !surfaces[3].in_shadow_mesh &&
+          !surfaces[4].in_shadow_mesh && surfaces[5].in_shadow_mesh);
+    CHECK(m.lod == render::kShadowMeshLod && m.primitives.size() == 1 && m.primitives[0].index_count == m.indices.size());
+    CHECK(m.indices.size() >= 2 * 6 && m.indices.size() <= 2 * 6 * 8 && m.vertices.size() < 100);
+    double area = 0;
+    float up = 5;
+    for (size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        const float *a = m.vertices[m.indices[t]].pos, *b = m.vertices[m.indices[t + 1]].pos, *c = m.vertices[m.indices[t + 2]].pos;
+        area += 0.5 * std::fabs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]));
+        for (const float* v : {a, b, c}) up = std::max(up, v[1]);
+    }
+    CHECK(std::fabs(area - 2 * 16.0) < 1e-3);
+    CHECK(up == 5);
+    // None without surfaces, nor with nothing opaque.
+    std::vector<render::MeshSurface> none;
+    CHECK(render::shadow_mesh(model, none, 0.003f).indices.empty());
 }

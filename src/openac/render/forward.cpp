@@ -1,4 +1,5 @@
 #include "openac/render/forward.h"
+#include "openac/render/shadow_mesh.h"
 #include "openac/render/cloud_cache.h"
 #include "openac/render/temporal.h"
 
@@ -2356,7 +2357,7 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     // The travelling items: a square around the eyes, its middle on whole texels, while one of them is in its reach.
     if (const float reach = shadow_options_.travelling; reach > 0) {
         const bool any = std::any_of(items.begin(), items.end(), [&](const Item& item) {
-            return kind_of(item) == Of::Travelling && item.casts != Item::Casts::Never &&
+            return kind_of(item) == Of::Travelling && item.casts != Item::Casts::Never && item.casting(shadow_options_.light) &&
                    gr::length(item.placement.transform_point({0, 0, 0}) - eye) < reach + 10.0f;
         });
         if (any) {
@@ -2442,8 +2443,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
     for (bool cutout : {false, true}) {
         SDL_BindGPUGraphicsPipeline(pass, cutout ? shadow_cutout_ : shadow_opaque_);
         for (const Item& item : items) {
-            if (kind_of(item) != of || item.casts == Item::Casts::Never || item.mirrors_only || !item.model || !item.model->valid()) continue;
-            if (item.hidden && item.casts != Item::Casts::Always) continue;
+            if (kind_of(item) != of || !item.casting(shadow_options_.light) || item.mirrors_only || !item.model || !item.model->valid()) continue;
             const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
@@ -2452,9 +2452,10 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
             const auto& textures = item.model->textures();
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
-                if (mesh.lod != 0 || !item.has(mi)) continue;
+                const bool stand_in = mesh.lod == kShadowMeshLod && shadow_options_.light;
+                if ((mesh.lod != 0 && !stand_in) || !item.has(mi)) continue;
                 const MeshSurface* surface = item.surfaces && mi < item.surfaces->size() ? &(*item.surfaces)[mi] : nullptr;
-                if (surface && (!surface->casts_shadows || left_out(surface))) continue;
+                if (surface && (!surface->casts_shadows || left_out(surface) || (surface->in_shadow_mesh && shadow_options_.light))) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == cutout);

@@ -4,6 +4,7 @@
 
 #include "car_files.h"
 #include "car_lod_files.h"
+#include "openac/render/shadow_mesh.h"
 #include "other_cars.h"
 #include "car_shadows.h"
 
@@ -99,6 +100,7 @@ struct Drive::CarPart {
     enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout, MirrorCabin, Wiper };
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
+    gt3r::scene::Mesh shadow; // as Loaded::shadow
     gr::Vec3 pivot;
     gr::Vec3 axis{0, 0, 1}; // a steering wheel's column, pointing ahead
     int corner = 0;         // 0 LF, 1 RF, 2 LR, 3 RR
@@ -152,6 +154,7 @@ struct Drive::Loaded {
     CarGauges gauges;
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
+    gt3r::scene::Mesh shadow; // a car's: render/shadow_mesh.h, for the GPU model
     std::vector<ac::TrackPlace> places;
     std::array<float, 3> position{};
     std::vector<std::string> notes;
@@ -580,6 +583,12 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
             };
             of(l->model, l->lamps_of);
             for (Drive::CarPart& p : l->parts) of(p.model, p.lamps_of);
+        }
+        if (car_parts) { // what casts for them while the shadows are light: the last, their meshes as they stay
+            l->shadow = render::shadow_mesh(l->model, l->surfaces, render::kShadowMeshMoves);
+            for (Drive::CarPart& p : l->parts)
+                if (p.kind != Drive::CarPart::Readout && p.kind != Drive::CarPart::MirrorCabin)
+                    p.shadow = render::shadow_mesh(p.model, p.surfaces, render::kShadowMeshMoves);
         }
         if (surfaces) {
             l->collision = std::make_unique<sim::TrackCollision>(*surfaces);
@@ -2583,6 +2592,12 @@ bool Drive::upload(gr::GpuContext& gpu) {
     for (auto& l : track_) ok = add(l->model, gr::translate({l->position[0], l->position[1], l->position[2]}), &l->surfaces) && ok;
     if (car_) {
         car_item_ = items_.size();
+        const auto with_shadow = [](gt3r::scene::Model& m, gt3r::scene::Mesh& shadow) {
+            if (!shadow.indices.empty()) m.meshes.push_back(std::move(shadow));
+            shadow = {};
+        };
+        with_shadow(car_->model, car_->shadow);
+        for (CarPart& p : car_->parts) with_shadow(p.model, p.shadow);
         ok = add(car_->model, car_at_, &car_->surfaces, true) && ok;
         car_->glow.assign(car_->lamps_of.size(), {});
         if (!car_->glow.empty()) items_.back().glow = &car_->glow;
