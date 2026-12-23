@@ -2,6 +2,7 @@
 #include "car_shadows.h"
 
 #include "car_files.h"
+#include "car_lod_files.h"
 
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/car_lights.h"
@@ -99,37 +100,6 @@ void join_by_material(const ac::Kn5& file, gt3r::scene::Model& model, std::vecto
     model.meshes = std::move(meshes), surfaces = std::move(kept);
 }
 
-// `main` (read from `file`) simplified to be seen from `distance` metres at `angle` (ac::simplify_for_distance), kept in
-// the car's folder beside it as Content Manager keeps the levels it makes: `<model>_openac_lod_<distance>m.kn5` (its
-// "_lod" keeping it from being taken for the car's model), and beside that a `.key` naming the model's size and time, the
-// angle and distance it was made for and the simplifier's version. Read from there when the key matches, else made again.
-ac::Kn5 made_level(const std::string& car, const std::string& file, const ac::Kn5& main, float distance, float angle, int& kept) {
-    const std::string name = base_name(file);
-    std::string stem = name.substr(0, name.size() > 4 ? name.size() - 4 : name.size());
-    char key[160] = "";
-    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(car))
-        if (e.name == name)
-            std::snprintf(key, sizeof key, "%s %llu %lld %.6f %.2f v%d", name.c_str(), (unsigned long long)e.size, (long long)e.mtime, double(angle),
-                          double(distance), ac::kDistanceSimplifyVersion);
-    char level[32];
-    std::snprintf(level, sizeof level, "_openac_lod_%.0fm", double(distance));
-    const std::string path = car + "/" + stem + level + ".kn5", key_path = path + ".key";
-    if (key[0])
-        if (const auto said = gt3r::read_host_file(key_path); said && std::string(said->begin(), said->end()) == key)
-            if (const auto bytes = gt3r::read_host_file(path)) try {
-                    ac::Kn5 m = ac::Kn5::parse(*bytes, false);
-                    ++kept;
-                    return m;
-                } catch (const std::exception&) {
-                }
-    ac::Kn5 made;
-    made.version = main.version, made.materials = main.materials, made.nodes = main.nodes;
-    ac::simplify_for_distance(made, distance, angle);
-    if (key[0] && gt3r::write_host_file(path, ac::write_kn5(made)))
-        gt3r::write_host_file(key_path, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(key), std::strlen(key)));
-    return made;
-}
-
 } // namespace
 
 std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, const OtherCarsOptions& options) {
@@ -220,7 +190,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             const std::string file = levels.front().file;
             levels.front().out = 15;
             levels.push_back({file, 15, 45}), levels.push_back({file, 45, 200}), levels.push_back({file, 200, far});
-            made_for = {0.0f, 15.0f, 45.0f, 200.0f};
+            made_for = {0.0f, kMadeFrom[0], kMadeFrom[1], kMadeFrom[2]};
         }
         // The levels from the nearest wanted, which is then shown from any nearer too.
         const int skipped = std::min(std::max(options.nearest_level, 0), int(levels.size()) - 1);
@@ -255,7 +225,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
                 l.drawn = ac::outside_model(main, main, &skins.front(), notes, turning, &lamp_nodes);
             } else if (made_for[i] > 0) {
                 const auto began = std::chrono::steady_clock::now();
-                const ac::Kn5 made = made_level(job.car, levels[i].file, main, made_for[i] * detail, options.made_levels, made_kept);
+                const ac::Kn5 made = made_level(levels[i].file, main, made_for[i] * detail, options.made_levels, made_kept);
                 made_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
                 l.drawn = ac::outside_model(made, main, &skins.front(), notes, turning, &lamp_nodes);
             } else {

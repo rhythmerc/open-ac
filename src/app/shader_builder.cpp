@@ -26,10 +26,12 @@ std::string shader_cache_file() {
 
 struct ShaderBuilder::State {
     render::ForwardRenderer::BuildWatch watch;
-    std::atomic<bool> building{false}, busy{false};
+    std::atomic<bool> built{false}, busy{false};
     std::string file;
     int msaa = 2;
     bool filmic = true;
+    std::string stamp() const { return file + ".built"; }
+    std::string stamped() const;
     void run();
 };
 
@@ -56,18 +58,32 @@ std::string system_build() {
 #endif
 }
 
+std::string id_line() {
+    char id[32];
+    std::snprintf(id, sizeof id, "%016llx\n", static_cast<unsigned long long>(render::ForwardRenderer::shaders_id()));
+    return id;
+}
+
 } // namespace
+
+// What they are built for: its first line the shaders', then the player's settings and the system's build.
+std::string ShaderBuilder::State::stamped() const {
+    return id_line() + "msaa " + std::to_string(msaa) + (filmic ? ", filmic" : ", neutral") + "\n" + system_build() + "\n";
+}
+
+bool ShaderBuilder::wanted(const std::string& file, int msaa, bool filmic) {
+    if (file.empty()) return false;
+    State s;
+    s.file = file, s.msaa = msaa, s.filmic = filmic;
+    return read_text(s.stamp()) != s.stamped() || !SDL_GetPathInfo(file.c_str(), nullptr);
+}
 
 void ShaderBuilder::State::run() {
     const Uint64 begun = SDL_GetTicks();
-    const std::string stamp = file + ".built";
-    char id[32];
-    std::snprintf(id, sizeof id, "%016llx\n", static_cast<unsigned long long>(render::ForwardRenderer::shaders_id()));
-    const std::string was = read_text(stamp), now = id + ("msaa " + std::to_string(msaa)) + (filmic ? ", filmic" : ", neutral") + "\n" + system_build() + "\n";
-    if (now == was && SDL_GetPathInfo(file.c_str(), nullptr)) return; // (no device opened: a drive may be ending, its file written)
+    const std::string stamp = this->stamp(), id = id_line(), was = read_text(stamp), now = stamped();
     // Other shaders' pipelines go; these shaders' stay, of a build cut short too (its stamp the first line alone).
-    if (was.compare(0, std::string(id).size(), id) != 0) SDL_RemovePath(file.c_str());
-    SDL_SaveFile(stamp.c_str(), id, std::string(id).size());
+    if (was.compare(0, id.size(), id) != 0) SDL_RemovePath(file.c_str());
+    SDL_SaveFile(stamp.c_str(), id.data(), id.size());
     {
         gr::GpuOptions go;
         go.multiview = true;
@@ -77,7 +93,6 @@ void ShaderBuilder::State::run() {
             std::fprintf(stderr, "shaders: none built ahead (%s)\n", SDL_GetError());
             return;
         }
-        building = true;
         // As a headset's drive makes them (app/headset.cpp's renderer): Enhanced's by day and by night, then Vanilla's.
         render::ForwardRenderer::Target target{SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB, gpu->depth_format(),
                                                msaa == 4   ? SDL_GPU_SAMPLECOUNT_4
@@ -103,6 +118,7 @@ void ShaderBuilder::State::run() {
         if (!SDL_SaveFile((stamp + ".new").c_str(), now.data(), now.size())) return;
     } // (the device's last: the file written)
     if (SDL_GetPathInfo(file.c_str(), nullptr)) SDL_RenamePath((stamp + ".new").c_str(), stamp.c_str());
+    built = true;
     std::printf("shaders: %d pipelines built ahead in %d ms\n", watch.made.load(), int(SDL_GetTicks() - begun));
 }
 
@@ -119,12 +135,12 @@ void ShaderBuilder::start(const std::string& file, int msaa, bool filmic) {
     thread_ = std::thread([s = s_.get()] {
         SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
         s->run();
-        s->building = false, s->busy = false;
+        s->busy = false;
     });
 }
 
-bool ShaderBuilder::building() const { return s_->building; }
 bool ShaderBuilder::busy() const { return s_->busy; }
+bool ShaderBuilder::built() const { return s_->built; }
 float ShaderBuilder::share() const { return std::min(1.0f, float(s_->watch.made) / kPipelines); }
 
 } // namespace openac::app

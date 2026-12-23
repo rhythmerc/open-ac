@@ -38,7 +38,7 @@ struct Card {
     Rml::String id, name, meta, picture, outline, state, share, pack, pack_share;
     bool operator==(const Card&) const = default;
 };
-// A row of Jobs: a download (Steam's, CSP's), a mod installed or a track packed. state "going", "waiting", "failed" or
+// A row of Jobs: a download (Steam's, CSP's), a mod installed, a track packed, a car's LODs or the shaders built. state "going", "waiting", "failed" or
 // "done"; kind its words ("Pack", "Mod", "Steam download"); icon "pack" or "get"; tone of its line: "", "caution", "done".
 struct JobRow {
     Rml::String key, name, kind, icon, state, line, share, tone;
@@ -249,8 +249,6 @@ struct LauncherView::State {
     std::vector<JobRow> ended;                 // downloads that ended, latest last
     std::map<std::string, JobRow> open_rows;   // the downloads waiting or going last time, by key
     std::set<std::string> given_up;            // downloads given up here (not "done" when they leave)
-    bool shaders_on = false; // (the headset's shaders being built: app/shader_builder.h)
-    Rml::String shaders_share = "0%";
     bool jobs_open = false, jobs_bar = false, jobs_finished = false, jobs_any = false;
     Rml::String jobs_label, jobs_share = "0%", jobs_line;
     void describe_jobs(); // the rows and the header's item

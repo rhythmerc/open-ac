@@ -3,6 +3,7 @@
 #include "launched.h"
 
 #include "car_files.h"
+#include "car_lod_files.h"
 #include "other_cars.h"
 #include "car_shadows.h"
 
@@ -329,7 +330,7 @@ std::function<std::optional<ac::Picture>(const std::string&)> pack_pictures(cons
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
                                         const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
                                         CarGauges gauges, const light::CspTrack* csp,
-                                        std::vector<std::pair<light::CspTrack::Insert, bool>> inserts, bool wipers) {
+                                        std::vector<std::pair<light::CspTrack::Insert, bool>> inserts, bool wipers, bool lighter = false) {
     auto l = std::make_unique<Drive::Loaded>();
     l->name = base_name(path);
     l->position = position;
@@ -340,6 +341,16 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
     }
     try {
         ac::Kn5 kn5 = ac::Kn5::parse(*bytes); // (CSP's config may change its materials: CspTrack::prepare)
+        if (lighter)
+            if (auto light = light_model(path); light && light->materials.size() == kn5.materials.size()) {
+                const auto count = [](const ac::Kn5& m) {
+                    size_t n = 0;
+                    for (const ac::Kn5::Node& node : m.nodes) n += node.indices.size() / 3;
+                    return n;
+                };
+                l->notes.push_back("the car's lighter model: " + std::to_string(count(*light)) + " triangles of " + std::to_string(count(kn5)));
+                kn5.nodes = std::move(light->nodes);
+            }
         l->places = ac::track_places(kn5);
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
@@ -1098,7 +1109,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 const ac::TrackLayout::Model& m = layout->models[i];
                 jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
                                           static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
-                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get()), csp_inserts(i), false));
+                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get()), csp_inserts(i), false, false));
             }
     }
     // A pack's: the models its CSP config inserts, each once, read beside the first model it goes with (the pack has no
@@ -1235,7 +1246,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges),
                              static_cast<const light::CspTrack*>(nullptr), std::vector<std::pair<light::CspTrack::Insert, bool>>{},
-                             opt.look.raining()); // (the wipers split off only where it may rain: AC's picture else)
+                             opt.look.raining(), opt.light_car); // (the wipers split off only where it may rain: AC's picture else)
     }
     std::set<std::string> inserted_names;
     for (auto& j : jobs) {

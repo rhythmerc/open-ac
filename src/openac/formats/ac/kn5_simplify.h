@@ -1,13 +1,15 @@
 #pragma once
 // A model's meshes simplified for a place they are seen from: an Assetto Corsa cabin, seen from the driver's eyes, brought
-// to a triangle budget (simplify_for_eye: from porting cars to another game; open-ac does not use it, only its test); a
-// car seen from a distance (simplify_for_distance: the other cars' made levels, app/other_cars.cpp). Both by
+// to a triangle budget (simplify_for_eye: the player's own car where it is over it, app/car_lod_files.h); a
+// car seen from a distance (simplify_for_distance: the other cars' made levels, app/car_lod_files.h). Both by
 // meshoptimizer's simplifier, third_party/meshoptimizer.
 
 #include "openac/formats/ac/kn5.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 namespace openac::ac {
@@ -19,6 +21,8 @@ struct EyeSimplify {
     float least_angle = 0.00035f; // radians: the change always allowed (half a pixel at 25 pixels a degree)
     float most_angle = 0.02f;     // and the most allowed to meet the budget
     std::vector<bool> all_faces;  // per node: keeps the triangles facing away too
+    const std::atomic<bool>* stop = nullptr;  // once set it ends soon, the model left half done
+    std::function<void(float)> progress;      // 0..1, about, from the thread it is called on
 };
 
 struct EyeSimplified {
@@ -35,6 +39,9 @@ struct EyeSimplified {
 // where they are (they meet others'); parts smaller than the change allowed may go; normals and picture coordinates
 // weigh in.
 EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const EyeSimplify& opt);
+
+// Changes each time simplify_for_eye makes other meshes from the same model.
+constexpr int kEyeSimplifyVersion = 1;
 
 struct DistanceSimplified {
     size_t before = 0, after = 0; // triangles

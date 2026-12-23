@@ -70,11 +70,7 @@
 		<button class="link danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button>
 	</div>
 	<div class="grow"/>
-	<div class="dl-chip" data-if="shaders_on">
-		<p>Building shaders</p>
-		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="shaders_share"/></div>
-	</div>
-	<div class="dl-chip" data-if="st_reading &amp;&amp; !shaders_on">
+	<div class="dl-chip" data-if="st_reading">
 		<p>Reading your Steam library</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="st_read_share"/></div>
 	</div>
@@ -848,7 +844,7 @@
 				<button class="outlined dl-act" data-if="r.state == 'going' || r.state == 'waiting'" data-event-click="job('cancel', r.key)">Cancel</button>
 				<button class="outlined dl-act" data-if="r.state == 'failed' || r.state == 'done'" data-event-click="job('dismiss', r.key)">Dismiss</button>
 			</div>
-			<p class="quiet none-yet" data-if="job_rows.size == 0">Nothing going. Packs, mods and downloads show here.</p>
+			<p class="quiet none-yet" data-if="job_rows.size == 0">Nothing going. Downloads, mods, packs and builds show here.</p>
 		</div>
 		<div class="dl-foot"><button class="link" data-if="jobs_finished" data-event-click="job('clear')">Clear finished</button><div class="grow"/><button class="outlined" data-event-click="jobs('close')">Close</button></div>
 	</section>

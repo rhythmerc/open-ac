@@ -95,19 +95,21 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   opens in the Downloads folder, and queued in Jobs as an install into the content folder ([MODS.md](MODS.md)). Jobs
   opens; nothing else is shown when it is done.
 - **Jobs** (the header's item, a sheet over the screen): everything that works in the background, a row each: its icon
-  (a box for a pack, an arrow for a download or an install), its name and kind (Pack, Mod, Steam download, CSP configs,
+  (a box for a pack, an arrow for a download or an install), its name and kind (Pack, Mod, Car, Steam download, CSP configs,
   Track extras (CSP)), a bar while it goes, and a line: how far ("Packing pictures: 61 of 161", "1.2 of 3.4 GB"),
-  "Waiting: one pack at a time", "Failed: why" in the caution's color, or "Done: 2.1 GB" (the pack's size) in the accent's (an
+  "Pending", "Failed: why" in the caution's color, or "Done: 2.1 GB" (the pack's size) in the accent's (an
   install's: what it placed by name and what it left in the archive: "Done: LA Canyons, 2 skins for Alfa Romeo Giulia ·
   Left in the archive: Install Guide.pdf +1"). Going and waiting ones have Cancel; failed ones Retry and Dismiss; done
   ones Dismiss. Every job that ended stays, done or failed, until it is dismissed or Clear finished takes them all.
   Over them: "2 going, 1 waiting · 15 GB free"; the list scrolls when they are more than it holds. The header's item,
   "Jobs" underlined as Add a mod and Settings are, and beside it what goes ("Packing LA Canyons", its bar under those
   words), else how many wait, failed or are done.
-  - Heavy jobs, mods installed and tracks packed, go one at a time in one queue (`launcher::JobQueue`, on a thread of
-    its own); downloads (Steam's, CSP's) go beside them. While a heavy job waits or goes, Drive is grayed, its hint
+  - Heavy jobs, mods installed, tracks packed, cars' LODs and the headset's shaders built (below), go one at a time in
+    one queue (`launcher::JobQueue`, on a thread of its own); downloads (Steam's, CSP's) go beside them. While a mod or a pack waits or goes, Drive is grayed, its hint
     "Waiting for Jobs: packing LA Canyons" (pressed, it opens Jobs). Downloads do not hold Drive this way (a car or
-    track the drive needs does, through Drive's hint).
+    track the drive needs does, through Drive's hint), and neither do LODs and shaders: Drive pressed before the
+    drive's are there, the starting screen says "Building LODs for Honda CR-V" or "Building shaders" with its bar and
+    Cancel, and the drive starts when they are done.
 - **Packing** (the headset's: [STREAMING.md](STREAMING.md) "Packing on the headset"): a track that wants its pack has,
   on its screen, an amber band, "Packing required", with Pack (queued at once) and Why?, its picture lower to make room;
   its card a "Packing required" mark, and a bar while it packs; the list a To pack only box. While it packs the band says how
@@ -211,18 +213,37 @@ Still to come: the race's grid shown in the lobby (where the players start: Fron
 Its own process keeps a drive's memory and failures out of the launcher, and on Android SDL runs one activity a process.
 A drive tells the launcher its stage on standard output (src/app/launched.h).
 
+### Building LODs
+
+A headset needs cheaper models than some mods bring. "Building LODs for X" is one job a car, which makes what it lacks
+(`src/app/car_lod_files.h`) and keeps it in the car's folder:
+
+- **The player's own model**, where it has over 350,000 triangles: simplified as seen from the driver's eyes
+  (`simplify_for_eye`) until it fits, nothing moved by more than 1 mrad; its faces turned from the driver are kept, for
+  its shadow and the views from outside. Assetto Corsa's own cars have 71K to 337K and stay as they are. A CR-V mod of
+  713K comes to 349K in a second on the PC. `<model>_openac_lod_main.kn5`, its pictures the model's own. A drive reads it with
+  `--light-car on` (the Quest's default; a PC draws the whole model), and the whole model where there is none.
+- **The lower levels** of a car with a single model, for when others drive it ([RACE.md](RACE.md)). A drive still makes
+  those it lacks itself.
+
+When: once a mod with cars in it is installed, and when a car without them is chosen for the first time, or is on the grid
+of the race about to be driven. The chosen car's goes before the other jobs that wait. Drive pressed sooner waits for the
+session's own cars alone: the others' are given up, and built when they are wanted again. If it fails, the drive goes
+with the whole model. On the Quest only; on a PC with `--light-car on`. By hand: `open-ac --build-lods <car folder>`.
+Picture: `--jobs-state lods [--sheet jobs]`.
+
 ### Building shaders
 
 The Quest's GPU driver takes about 13 seconds to build the shaders a drive draws the eyes with, and keeps nothing between
-runs. The launcher builds them while the player chooses (`src/app/shader_builder.h`: a thread and a GPU device of their own), its header
-saying Building shaders with a bar. Drive pressed sooner: the starting screen says the same until they are done, with Cancel.
+runs. The launcher builds them while the player chooses (`src/app/shader_builder.h`: a thread and a GPU device of their own), as one of its Jobs.
+Drive pressed sooner: the starting screen says Building shaders until they are done, with Cancel.
 
 - They go into `shaders.cache` in the app's own storage, which the drive's device reads its pipelines from (the engine's
   `GpuOptions::pipeline_cache`; `--shader-cache <file> | off`). `shaders.cache.built` says what it was built for: the shaders of this
   build, the samples a pixel, the Tonemapping and the system's build (whose GPU driver may be another). The same: nothing is built.
 - Three sets: Enhanced by day, by dusk and night, and Vanilla. A drive makes what it lacks itself, as before, and keeps it there too.
 - On a PC the drivers keep their own.
-- Pictures: `--panel --shaders-share <percent>` with `--screen car` or `starting`.
+- Pictures: `--panel --shaders-share <percent>` (the job made up) with `--screen car` or `starting`.
 
 ## Without it
 

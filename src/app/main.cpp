@@ -129,6 +129,10 @@
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
+//            [--light-car on|off]                        the player's car from its lighter model, where one was made (docs/LAUNCHER.md
+//                                                        "Building LODs"): on on the Quest, else off
+//            [--build-lods <car folder>]                 makes what the car lacks, as the launcher's job does (after
+//                                                        --other-cars, whose levels it makes), and ends
 //            [--made-levels on|off|<mrad>]               a car without lower levels given three made from its model,
 //                                                        nothing moved by more than that angle (on: 0.7)
 //            [--other-drivers 0|1|2]                     the drivers in them: none, their plainer level (_B; the Quest's),
@@ -351,6 +355,7 @@
 #include "mods_cli.h"
 #include "track_cost_cli.h"
 #include "car_files.h"
+#include "car_lod_files.h"
 #include "lobby_wait_cli.h"
 #include "net_check_cli.h"
 #include "rain_sound_cli.h"
@@ -971,6 +976,22 @@ int main(int argc, char** argv) {
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
             std::sscanf(argv[++i], "%d,%d,%f", &scene.other_cars.nearest_level, &scene.other_cars.max_picture, &scene.other_cars.detail);
+        else if (a == "--light-car" && i + 1 < argc) scene.light_car = std::string(argv[++i]) != "off";
+        else if (a == "--build-lods" && i + 1 < argc) {
+            // (what the launcher's job does, for checks)
+            const std::string car = argv[++i];
+            try {
+                const auto t0 = std::chrono::steady_clock::now();
+                const std::atomic<bool> stop{false};
+                const openac::app::LodsBuilt b = openac::app::build_lods(car, scene.other_cars, [](float) {}, stop);
+                std::printf("%s: %zu triangles to %zu, %d lower levels, %.1f s\n", car.c_str(), b.before, b.after, b.levels,
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+                return 0;
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "%s: %s\n", car.c_str(), e.what());
+                return 1;
+            }
+        }
         else if (a == "--made-levels" && i + 1 < argc) {
             const std::string v = argv[++i];
             scene.other_cars.made_levels = v == "off" ? 0.0f : v == "on" ? 0.0007f : float(std::atof(v.c_str())) * 0.001f;
@@ -1241,7 +1262,7 @@ int main(int argc, char** argv) {
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.changes = scene.changes, d.look = scene.look, d.light_levels = scene.light_levels;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.pad_steering = scene.pad_steering, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids, d.stick_assist = scene.stick_assist;
-        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
+        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.light_car = scene.light_car, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         // In the lobby first, as the launcher will be (lobby_wait_cli.h).
         if (scene.multiplayer.lobby_wait && (scene.multiplayer.host || !scene.multiplayer.join.empty()) &&
             !openac::app::wait_in_lobby(scene.multiplayer, openac::app::base_name(scene.track), scene.layout,

@@ -182,6 +182,22 @@ std::vector<launcher::Job> made_up_jobs(const std::string& state, const std::str
         if (others.size() > 1) jobs.push_back(pack(others[1], Job::State::Waiting));
     }
     if (state == "installing") jobs.push_back(install("LA_Canyons_1.2_Main_(200202).7z", Job::State::Going));
+    const auto lods = [&](const std::string& name, Job::State st) {
+        Job j;
+        j.kind = Job::Kind::Lods, j.id = "/cars/" + name, j.name = name, j.state = st;
+        if (st == Job::State::Going) j.share = 0.41f;
+        if (st == Job::State::Done) j.before = 712'626, j.after = 349'944;
+        return j;
+    };
+    if (state == "lods") {
+        jobs.push_back(lods("Honda CR-V", Job::State::Going));
+        Job shaders;
+        shaders.kind = Job::Kind::Shaders;
+        jobs.push_back(shaders);
+        jobs.push_back(lods("Miata K24", Job::State::Done));
+        jobs.back().before = jobs.back().after = 0, jobs.back().levels = 3;
+        jobs.push_back(lods("Honda CR-V Turbo", Job::State::Done));
+    }
     if (state == "many") {
         for (size_t i = 0; i < others.size() && i < 7; ++i) jobs.push_back(pack(others[i], i == 0 ? Job::State::Going : Job::State::Waiting));
         jobs.push_back(install("spa_2024_fixed.rar", Job::State::Failed));
@@ -736,7 +752,15 @@ int write_shot(const LauncherOptions& o) {
         }
         if (!o.csp_state.empty()) view->set_configs(made_up_configs(o.csp_state, s.track, library));
         if (!o.pack_state.empty()) view->set_packing(made_up_packing(o.pack_state, s.track, library));
-        if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
+        if (!o.jobs_state.empty() || !o.pack_state.empty() || o.shaders_share >= 0) {
+            std::vector<launcher::Job> made = made_up_jobs(o.jobs_state, o.pack_state, s.track, library);
+            if (o.shaders_share >= 0) {
+                launcher::Job j;
+                j.kind = launcher::Job::Kind::Shaders, j.state = launcher::Job::State::Going, j.share = o.shaders_share / 100;
+                made.push_back(j);
+            }
+            view->set_jobs(made);
+        }
         if (o.sheet == "jobs") view->show_jobs(true);
         if (o.sheet == "assists") view->show_assists(true);
         if (o.sheet == "traffic") view->show_traffic_details();
@@ -751,7 +775,6 @@ int write_shot(const LauncherOptions& o) {
         if (o.screen.starts_with("settings-")) view->show_settings_tab(o.screen.substr(9)); // (settings-picture, -wheel, -general)
         if (!o.lobby_state.empty()) made_up_lobby(*view, o.lobby_state, s, o.screen);
         view->set_progress(o.shaders_share >= 0 ? "Building shaders" : "Reading the track and the car", o.shaders_share >= 0 ? o.shaders_share / 100 : 0.6f);
-        view->set_shaders(o.shaders_share / 100);
         size_t clicked = 0;
         bool hovered = !o.hover, wheeled = !o.wheel;
         for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered || !wheeled;) { // until everything asked for is in
@@ -928,23 +951,48 @@ int run_launcher(const LauncherOptions& o) {
         // open-ac's update (docs/UPDATES.md): the Quest's app and open-ac Manager.
         LauncherUpdate update(o.manager);
         LauncherView::Actions actions;
-        // The headset drive's shaders, built while the player chooses; a drive asked for sooner waits for them (its
-        // arguments, the lobby's, here).
-        ShaderBuilder shaders;
-        int shaders_shown = -100;
+        // The heavy jobs (docs/LAUNCHER.md "Jobs"): a mod's archive installed, a track packed, a car's LODs and the headset
+        // drive's shaders built, one at a time; the library's tracks scanned for whether they want their pack (the
+        // headset's: into the track's own folder).
+        LauncherJobs jobs(headset, is_android() || value_of(o.drive, "--light-car") == "on", headset && is_android());
+        // The headset drive's shaders, built while the player chooses (a PC's drivers keep their own: there only into a
+        // --shader-cache named, for checks). A drive asked for sooner than they or its cars' LODs are there waits for them
+        // (its arguments, the lobby's, here).
         std::optional<std::vector<std::string>> waiting_drive;
-#if defined(SDL_PLATFORM_ANDROID)
-        {
+        if (headset) {
             const std::vector<std::string> args = saved_args();
-            const std::string msaa = value_of(args, "--msaa");
-            shaders.start(shader_cache_file(), msaa.empty() ? 2 : std::atoi(msaa.c_str()), value_of(args, "--tonemapping") != "neutral");
+            const std::string msaa = value_of(args, "--msaa"), named_cache = value_of(o.drive, "--shader-cache");
+            jobs.shaders(is_android() ? shader_cache_file() : named_cache == "off" ? "" : named_cache, msaa.empty() ? 2 : std::atoi(msaa.c_str()),
+                         value_of(args, "--tonemapping") != "neutral");
         }
-#endif
+        // The session's car and the others on its grid, by their folders; each looked at for the LODs it lacks as it comes.
+        std::string own_car;
+        std::vector<std::string> grid_cars;
+        const auto take_cars = [&] {
+            const launcher::Session s = view->session();
+            const launcher::Car* own = library.car(s.car);
+            own_car = own && own->here ? library.car_folder(s.car) : "", grid_cars.clear();
+            for (const launcher::GridCar& g : view->grid())
+                if (const launcher::Car* c = library.car(g.car); c && c->here && !g.player)
+                    if (const std::string f = library.car_folder(g.car); std::find(grid_cars.begin(), grid_cars.end(), f) == grid_cars.end()) grid_cars.push_back(f);
+        };
+        const auto want_lods = [&] {
+            const std::string was = own_car;
+            const std::vector<std::string> were = grid_cars;
+            take_cars();
+            if (own_car != was)
+                if (const launcher::Car* c = library.car(view->session().car)) jobs.want_lods(own_car, c->name, true);
+            if (grid_cars == were) return;
+            for (const launcher::GridCar& g : view->grid())
+                if (const launcher::Car* c = library.car(g.car); c && c->here && !g.player) jobs.want_lods(library.car_folder(g.car), c->name, false);
+        };
         // A drive of the session; `online`, the lobby's arguments when it starts one (a guest's session is the host's).
         const auto start_drive = [&](const std::vector<std::string>& online) {
-            if (shaders.busy()) {
+            want_lods();
+            jobs.drop_other_lods(own_car, grid_cars);
+            if (const auto hold = jobs.hold(own_car, grid_cars)) {
                 waiting_drive = online;
-                view->set_progress("Building shaders", shaders.share()), view->show(LauncherView::Screen::Starting);
+                view->set_progress(hold->line, hold->share), view->show(LauncherView::Screen::Starting);
                 return;
             }
             launcher::Session s = view->session();
@@ -1083,9 +1131,6 @@ int run_launcher(const LauncherOptions& o) {
         actions.configs_track = [&](const std::string& track) {
             if (csp) csp->want_track(track);
         };
-        // The heavy jobs (docs/LAUNCHER.md "Jobs"): a mod's archive installed, a track packed, one at a time; the
-        // library's tracks scanned for whether they want their pack (the headset's: into the track's own folder).
-        LauncherJobs jobs(headset, headset && is_android());
         unsigned jobs_seen = ~0u;
         Uint64 jobs_shown = 0;
         std::map<std::string, launcher::Job::State> jobs_were; // (an install or a pack done: the library read again)
@@ -1181,7 +1226,7 @@ int run_launcher(const LauncherOptions& o) {
                 continue;
             }
             // Waiting when nothing moves.
-            if (idle > 2) SDL_WaitEventTimeout(nullptr, drive.running() || view->reading() || reading.valid() ? 15 : 100);
+            if (idle > 2) SDL_WaitEventTimeout(nullptr, drive.running() || waiting_drive || view->reading() || reading.valid() ? 15 : 100);
             for (SDL_Event e; SDL_PollEvent(&e);) {
                 if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit = true;
                 if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && view->screen() == LauncherView::Screen::Starting) actions.cancel();
@@ -1217,7 +1262,8 @@ int run_launcher(const LauncherOptions& o) {
                 const std::vector<launcher::Job> now = jobs.jobs();
                 for (const launcher::Job& j : now) {
                     const auto was = jobs_were.find(j.key());
-                    if (j.state == launcher::Job::State::Done && (was == jobs_were.end() || was->second != launcher::Job::State::Done)) jobs_refresh = true;
+                    const bool brings = j.kind == launcher::Job::Kind::Install || j.kind == launcher::Job::Kind::Pack;
+                    if (brings && j.state == launcher::Job::State::Done && (was == jobs_were.end() || was->second != launcher::Job::State::Done)) jobs_refresh = true;
                     if (j.kind == launcher::Job::Kind::Install && j.state == launcher::Job::State::Failed && was != jobs_were.end() &&
                         was->second != launcher::Job::State::Failed && !j.installed.added.empty())
                         jobs_refresh = true; // (what it wrote before it failed)
@@ -1306,17 +1352,13 @@ int run_launcher(const LauncherOptions& o) {
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
             }
-            // The shaders' building.
-            {
-                const float share = shaders.building() ? shaders.share() : -1;
-                if (int(share * 100) != shaders_shown) {
-                    shaders_shown = int(share * 100), idle = 0;
-                    view->set_shaders(share);
-                    if (waiting_drive && share >= 0) view->set_progress("Building shaders", share);
-                }
-                if (waiting_drive && !shaders.busy()) {
+            if (!library.empty() && !reading.valid()) want_lods();
+            // A drive waiting for its LODs and the shaders: how far they are, then the drive.
+            if (waiting_drive) {
+                if (const auto hold = jobs.hold(own_car, grid_cars)) view->set_progress(hold->line, hold->share);
+                else {
                     const std::vector<std::string> online = std::move(*waiting_drive);
-                    waiting_drive.reset(), start_drive(online);
+                    waiting_drive.reset(), idle = 0, start_drive(online);
                 }
             }
             // The update's news.

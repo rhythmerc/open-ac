@@ -43,7 +43,8 @@ size, so a normal turned by about 4 degrees across thirty pixels counts as the w
 held (no sky showing between a door and its wing) and its triangles kept of even sizes (the light the car's own shape
 lets in, `render/sky_visibility.h`, is per vertex: spread over long thin triangles it streaks across a panel). They are
 kept in the car's folder as Content Manager keeps the levels it makes: `<model>_openac_lod_<m>m.kn5` with a `.key` beside
-it naming the model's size and time, the angle, the distance and the simplifier's version, made again when those change.
+it naming the model's size and time, the angle, the distance and the simplifier's version, made again when those change. The
+launcher makes them ahead on the Quest ([LAUNCHER.md](LAUNCHER.md) "Building LODs"); a drive makes what is missing.
 On the Quest a grid of 23 with six of a 308K-triangle mod Miata (no levels: 1.81M triangles a frame) took 37.1 ms of GPU
 at eyes 1.25; the Kunos Miata in their place, 27.2 (motion 8.7 to 3.8, eyes 24.6 to 20.4, shadows 1.6 to 0.7).
 

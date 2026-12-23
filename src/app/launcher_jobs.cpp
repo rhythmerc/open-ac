@@ -1,8 +1,12 @@
 #include "launcher_jobs.h"
 
+#include "app/car_files.h"
+#include "app/car_lod_files.h"
+#include "app/shader_builder.h"
 #include "openac/base/json.h"
 #include "openac/base/user_data.h"
 #include "openac/configs/service.h"
+#include "openac/formats/ac/ac_text.h"
 
 #include "base/file.h"
 
@@ -46,6 +50,14 @@ std::string gb(u64 bytes) {
     return out;
 }
 
+// A car's name as its ui_car.json gives it, else its folder's.
+std::string car_name(const std::string& folder) {
+    std::string name;
+    if (const auto bytes = gt3r::read_host_file(folder + "/ui/ui_car.json"))
+        name = ac::ui_json_name(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+    return name.empty() ? base_name(folder) : name;
+}
+
 u64 room_free() {
     std::error_code e;
     const auto s = std::filesystem::space(user_data_folder(), e);
@@ -54,7 +66,7 @@ u64 room_free() {
 
 } // namespace
 
-LauncherJobs::LauncherJobs(bool packs, bool in_folder) : packs_(packs), in_folder_(in_folder) {
+LauncherJobs::LauncherJobs(bool packs, bool lods, bool in_folder) : packs_(packs), lods_(lods), in_folder_(in_folder) {
     load();
     // What a build left when the launcher ended under it (a drive started on the headset ends the launcher).
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(work_folder()))
@@ -69,6 +81,35 @@ LauncherJobs::LauncherJobs(bool packs, bool in_folder) : packs_(packs), in_folde
                             job.installed.updated.size(), job.installed.skipped.size(), error.empty() ? "" : ": ", error.c_str());
                 if (stop) throw stream::PackStopped();
                 if (!ok) throw std::runtime_error(error);
+                for (const auto* list : {&job.installed.added, &job.installed.updated}) // (cars/<id>; not a skin's)
+                    for (const std::string& p : *list)
+                        if (p.rfind("cars/", 0) == 0 && p.find('/', 5) == std::string::npos) {
+                            const std::string folder = job.root + "/" + p;
+                            {
+                                std::lock_guard lock(m_);
+                                cars_looked_.erase(folder); // (another model now, maybe)
+                            }
+                            want_lods(folder, "", false);
+                        }
+                return;
+            }
+            if (job.kind == launcher::Job::Kind::Lods) {
+                const auto t0 = std::chrono::steady_clock::now();
+                const LodsBuilt b = build_lods(job.id, OtherCarsOptions{}, [&](float share) { progress(0, u64(share * 1000), 1000); }, stop);
+                job.before = b.before, job.after = b.after, job.levels = b.levels;
+                std::printf("LODs of %s: %zu triangles to %zu, %d lower levels, in %.1f s\n", job.id.c_str(), b.before, b.after, b.levels,
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+                return;
+            }
+            if (job.kind == launcher::Job::Kind::Shaders) {
+                ShaderBuilder shaders;
+                shaders.start(shader_file_, shader_msaa_, shader_filmic_);
+                for (int shown = -1; shaders.busy();) {
+                    if (stop) throw stream::PackStopped(); // (its device closed first, by the builder's end)
+                    if (const int at = int(shaders.share() * 100); at != shown) progress(0, u64(shown = at), 100);
+                    SDL_Delay(20);
+                }
+                if (!shaders.built()) throw std::runtime_error("the drive builds them itself");
                 return;
             }
             stream::PackNeed need;
@@ -124,6 +165,51 @@ void LauncherJobs::pack(const std::string& id, const std::string& root) {
     cv_.notify_all(); // (the queue kept)
 }
 
+void LauncherJobs::shaders(const std::string& file, int msaa, bool filmic) {
+    if (!ShaderBuilder::wanted(file, msaa, filmic)) return;
+    shader_file_ = file, shader_msaa_ = msaa, shader_filmic_ = filmic; // (before its job is there to read them)
+    launcher::Job j;
+    j.kind = launcher::Job::Kind::Shaders;
+    queue_->add(j);
+}
+
+void LauncherJobs::want_lods(const std::string& car, const std::string& name, bool now) {
+    if (!lods_ || car.empty()) return;
+    {
+        std::lock_guard lock(m_);
+        if (!cars_looked_.insert(car).second) {
+            if (now) queue_->first("lods/" + car);
+            return;
+        }
+        cars_to_look_.insert(now ? cars_to_look_.begin() : cars_to_look_.end(), {car, name, now});
+    }
+    cv_.notify_all();
+}
+
+std::optional<LauncherJobs::Hold> LauncherJobs::hold(const std::string& own, const std::vector<std::string>& others) const {
+    std::lock_guard lock(m_);
+    const auto has = [&](const std::string& car) { return car == own || std::find(others.begin(), others.end(), car) != others.end(); };
+    std::optional<Hold> out;
+    bool going = false;
+    for (const launcher::Job& j : queue_->jobs()) {
+        const bool lods = j.kind == launcher::Job::Kind::Lods && has(j.id);
+        if (!j.open() || (!lods && j.kind != launcher::Job::Kind::Shaders)) continue;
+        if (out && (going || j.state != launcher::Job::State::Going)) continue; // (the one going, else the first)
+        out = Hold{lods ? "Building LODs for " + j.name : "Building shaders", j.share};
+        going = j.state == launcher::Job::State::Going;
+    }
+    // (whether its own car lacks any is not known yet: a moment)
+    if (!out && std::any_of(cars_to_look_.begin(), cars_to_look_.end(), [&](const Car& c) { return c.folder == own; })) out = Hold{"Looking at the car", 0};
+    return out;
+}
+
+void LauncherJobs::drop_other_lods(const std::string& own, const std::vector<std::string>& others) {
+    std::lock_guard lock(m_);
+    const auto has = [&](const std::string& car) { return car == own || std::find(others.begin(), others.end(), car) != others.end(); };
+    for (const launcher::Job& j : queue_->jobs())
+        if (j.kind == launcher::Job::Kind::Lods && j.open() && !has(j.id)) queue_->cancel(j.key()), cars_looked_.erase(j.id);
+}
+
 void LauncherJobs::scan(const launcher::Library& library) {
     if (!packs_) return;
     {
@@ -173,7 +259,7 @@ std::map<std::string, TrackPacking> LauncherJobs::tracks() const {
 void LauncherJobs::scanning() {
     std::unique_lock lock(m_);
     for (;;) {
-        cv_.wait_for(lock, std::chrono::seconds(1), [&] { return quit_ || !to_scan_.empty() || queue_->changes() != queue_seen_; });
+        cv_.wait_for(lock, std::chrono::seconds(1), [&] { return quit_ || !to_scan_.empty() || !cars_to_look_.empty() || queue_->changes() != queue_seen_; });
         if (quit_) return;
         if (queue_->changes() != queue_seen_) { // (the packs queued kept, as they change)
             queue_seen_ = queue_->changes();
@@ -181,6 +267,26 @@ void LauncherJobs::scanning() {
             for (const launcher::Job& j : queue_->jobs())
                 if (j.kind == launcher::Job::Kind::Pack && (j.state == launcher::Job::State::Waiting || j.state == launcher::Job::State::Going)) queued += j.root + "\n";
             if (queued != queued_) queued_ = queued, save();
+        }
+        if (!cars_to_look_.empty()) { // (before the tracks: Drive may wait for it)
+            Car car = cars_to_look_.front();
+            lock.unlock();
+            LodsWanted wanted;
+            try {
+                wanted = lods_wanted(car.folder, OtherCarsOptions{});
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "%s: %s\n", car.folder.c_str(), e.what());
+            }
+            if (wanted.any() && car.name.empty()) car.name = car_name(car.folder);
+            lock.lock();
+            if (wanted.any()) {
+                launcher::Job j;
+                j.kind = launcher::Job::Kind::Lods, j.id = j.root = car.folder, j.name = car.name;
+                queue_->add(j);
+                if (car.now) queue_->first(j.key());
+            }
+            std::erase_if(cars_to_look_, [&](const Car& c) { return c.folder == car.folder; });
+            continue;
         }
         if (to_scan_.empty()) continue;
         const std::string folder = to_scan_.front();

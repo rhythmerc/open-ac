@@ -342,4 +342,15 @@ TEST(job_queue_runs_one_heavy_job_at_a_time) {
     CHECK(wait_for("pack/coast", Job::State::Going) && !q.idle());
     q.dismiss("pack/coast"); // (only what ended)
     CHECK(state("pack/coast") == int(Job::State::Going));
+    // A car's LODs and the shaders in the same queue, not holding Drive; one put before the others that wait.
+    Job lods{Job::Kind::Lods, "/cars/crv", "/cars/crv", "CR-V"}, shaders;
+    shaders.kind = Job::Kind::Shaders;
+    CHECK(q.add(pack("monza")) && q.add(shaders) && q.add(lods));
+    q.first("lods//cars/crv");
+    std::vector<std::string> keys;
+    int hold = 0;
+    for (const Job& j : q.jobs()) keys.push_back(j.key()), hold += j.holds_drive();
+    CHECK((keys == std::vector<std::string>{"pack/coast", "lods//cars/crv", "pack/monza", "shaders/"}) && hold == 2);
+    q.first("pack/coast"); // (going: left where it is)
+    CHECK(q.jobs()[0].key() == "pack/coast");
 }

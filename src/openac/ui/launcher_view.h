@@ -199,8 +199,6 @@ public:
     void set_folder(const std::string& path, const std::string& shown = "");
     // The starting screen's line and how far along it is (0..1); the reading screen's meter.
     void set_progress(const std::string& line, float share);
-    // The headset's shaders being built (docs/LAUNCHER.md "Building shaders"): how far, 0..1; below 0: not, nothing shown.
-    void set_shaders(float share);
     // A line over the session's bar (why a drive did not start); "" for none. Gone with the next choice.
     void set_notice(const std::string& text);
 

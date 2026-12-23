@@ -146,6 +146,8 @@ struct DriveOptions {
     int race_laps = 0;
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
+    // The player's car drawn from its lighter model where one was made (app/car_lod_files.h): --light-car on|off.
+    bool light_car = OtherCarsOptions::kLight;
     // Free roam (docs/LAUNCHER.md): no clock. The lap timer runs for the map alone; the HUD's session is "freeroam", the
     // pause screen's an untimed drive, and no best lap is kept.
     bool free_roam = false;

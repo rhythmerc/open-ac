@@ -45,7 +45,7 @@ struct LauncherOptions {
     std::string csp_state;
     // Jobs made up for the picture (docs/LAUNCHER.md "Jobs"): "packing" (another track packing, one waiting),
     // "installing" (a mod's archive going), "mixed" (a pack going and one waiting, an install failed, a pack and an
-    // install done), "done" (only finished ones), "many" (more than the sheet holds).
+    // install done), "lods" (a car's going, the shaders waiting, two done), "done" (only finished ones), "many" (more than the sheet holds).
     std::string jobs_state;
     // The chosen track as packing has it, made up for the picture (the headset's): "wants", "packed", "going",
     // "failed"; the other tracks some wanting their pack, some packed.

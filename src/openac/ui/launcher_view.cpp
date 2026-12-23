@@ -208,7 +208,7 @@ bool LauncherView::State::bind() {
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"traffic_fill", &traffic_fill}, {"traffic_density", &traffic_density}, {"lanes_line", &lanes_line},
         {"traffic_query", &traffic_query}, {"st_account", &st_account}, {"st_name", &st_name},
         {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"jobs_label", &jobs_label},
-        {"jobs_share", &jobs_share}, {"shaders_share", &shaders_share}, {"jobs_line", &jobs_line}, {"car_status", &car_status}, {"track_status", &track_status},
+        {"jobs_share", &jobs_share}, {"jobs_line", &jobs_line}, {"car_status", &car_status}, {"track_status", &track_status},
         {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
@@ -222,7 +222,7 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
     ok &= c.Bind("to_pack_n", &to_pack_n);
     for (const auto& [name, to] : {std::pair{"jobs_open", &jobs_open}, std::pair{"jobs_bar", &jobs_bar}, std::pair{"jobs_finished", &jobs_finished},
-                                   std::pair{"jobs_any", &jobs_any}, std::pair{"shaders_on", &shaders_on}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
+                                   std::pair{"jobs_any", &jobs_any}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
                                    std::pair{"drive_tip", &drive_tip}, std::pair{"hint_pack", &hint_pack}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
                                    std::pair{"cf_short", &cf_short}, std::pair{"models_go", &models_go}})
         ok &= c.Bind(name, to);
@@ -717,8 +717,9 @@ void LauncherView::State::describe() {
         const launcher::Job* busy = nullptr;
         int open = 0;
         for (const launcher::Job& j : heavy) {
-            if (j.state == launcher::Job::State::Going || (!busy && j.state == launcher::Job::State::Waiting)) busy = &j;
-            open += j.state == launcher::Job::State::Going || j.state == launcher::Job::State::Waiting;
+            if (!j.holds_drive()) continue; // (LODs and shaders: the starting screen waits for them)
+            if (j.state == launcher::Job::State::Going || !busy) busy = &j;
+            ++open;
         }
         if (busy) {
             std::string name = busy->kind == launcher::Job::Kind::Pack ? busy->id : busy->name;
@@ -1282,14 +1283,16 @@ void LauncherView::State::describe_jobs() {
         if (j.state == launcher::Job::State::Going) first = &j;
     for (const launcher::Job& j : heavy) {
         JobRow r;
-        const bool pack = j.kind == launcher::Job::Kind::Pack;
-        r.key = j.key(), r.icon = pack ? "pack" : "get", r.kind = pack ? "Pack" : "Mod", r.share = percent(j.share);
-        r.name = pack ? j.id : j.name;
+        using K = launcher::Job::Kind;
+        const bool pack = j.kind == K::Pack, made = j.kind == K::Lods || j.kind == K::Shaders;
+        r.key = j.key(), r.icon = pack || made ? "pack" : "get", r.share = percent(j.share);
+        r.kind = pack ? "Pack" : j.kind == K::Lods ? "Car" : j.kind == K::Shaders ? "" : "Mod";
+        r.name = pack ? j.id : j.kind == K::Lods ? (j.open() ? "Building LODs for " : "LODs for ") + j.name : j.kind == K::Shaders ? (j.open() ? "Building shaders" : "Shaders") : j.name;
         if (pack)
             if (const launcher::Track* t = installed.track(j.id); t && !t->name.empty()) r.name = t->name;
         using S = launcher::Job::State;
         if (j.state == S::Going) r.state = "going", r.line = job_line(j);
-        else if (j.state == S::Waiting) r.state = "waiting", r.line = first && first->kind == launcher::Job::Kind::Pack && pack ? "Waiting: one pack at a time" : "Waiting: one job at a time";
+        else if (j.state == S::Waiting) r.state = "waiting", r.line = "Pending";
         else if (j.state == S::Failed) r.state = "failed", r.tone = "caution", r.line = "Failed: " + j.why;
         else r.state = "done", r.tone = "done", r.line = job_line(j);
         rows.push_back(std::move(r));
@@ -1367,15 +1370,17 @@ void LauncherView::State::describe_jobs() {
     for (const JobRow& r : rows)
         if (r.state == "going" && !lead) lead = &r;
     for (const JobRow& r : rows)
-        if (r.state == "going" && (r.key.rfind("pack/", 0) == 0 || r.key.rfind("mod/", 0) == 0)) {
+        if (r.state == "going" && (r.key.rfind("pack/", 0) == 0 || r.key.rfind("mod/", 0) == 0 || r.key.rfind("lods/", 0) == 0 || r.key.rfind("shaders/", 0) == 0)) {
             lead = &r;
             break;
         }
     jobs_bar = lead != nullptr, jobs_share = lead ? lead->share : "0%";
-    const auto verb = [](const JobRow& r) {
+    const auto verb = [](const JobRow& r) -> std::string {
+        if (r.key.rfind("shaders/", 0) == 0) return ""; // (its name says it)
         return r.key.rfind("pack/", 0) == 0 ? "Packing " : r.key.rfind("mod/", 0) == 0 ? "Installing " : "Downloading ";
     };
-    if (lead) jobs_label = std::string(verb(*lead)) + lead->name + (going > 1 ? " +" + std::to_string(going - 1) : "");
+    const bool lods = lead && lead->key.rfind("lods/", 0) == 0; // (the car's name left to its row: the header is short of room)
+    if (lead) jobs_label = (lods ? "Building LODs" : verb(*lead) + lead->name) + (going > 1 ? " +" + std::to_string(going - 1) : "");
     else if (waiting) jobs_label = std::to_string(waiting) + " waiting";
     else if (failed) jobs_label = std::to_string(failed) + " failed";
     else if (done) jobs_label = std::to_string(done) + " done";
@@ -1391,6 +1396,15 @@ std::string LauncherView::State::job_line(const launcher::Job& j) const {
     if (j.kind == launcher::Job::Kind::Install) {
         if (j.state == S::Going) return j.of > 0 ? "Installing: " + size_of(j.done) + " of " + size_of(j.of) : "Installing";
         return installed_line(j.installed);
+    }
+    if (j.kind == launcher::Job::Kind::Shaders) return j.state == S::Done ? "Done" : percent(j.share);
+    if (j.kind == launcher::Job::Kind::Lods) {
+        if (j.state != S::Done) return percent(j.share);
+        const auto k = [](u64 n) { return std::to_string((n + 500) / 1000) + "K"; };
+        std::string line;
+        if (j.before > 0) line = k(j.before) + " triangles to " + k(j.after);
+        if (j.levels > 0) line = joined(line, count_of(j.levels, "lower level", "lower levels"), ", ");
+        return line.empty() ? "Done" : "Done: " + line;
     }
     if (j.state == S::Done) {
         return "Done: " + size_of(j.packed.pack_bytes); // (its size: a pack frees no room now, being bigger than its models)
@@ -1683,13 +1697,6 @@ void LauncherView::set_progress(const std::string& line, float share) {
     s_->dirty();
 }
 
-void LauncherView::set_shaders(float share) {
-    const Rml::String text = std::to_string(int(std::clamp(share, 0.0f, 1.0f) * 100)) + "%";
-    if (s_->shaders_on == (share >= 0) && s_->shaders_share == text) return;
-    s_->shaders_on = share >= 0, s_->shaders_share = text;
-    s_->dirty();
-}
-
 void LauncherView::set_notice(const std::string& text) { s_->notice = text, s_->dirty(); }
 
 void LauncherView::resize(int width, int height, float dp) {
@@ -1829,7 +1836,7 @@ bool LauncherView::update() {
     const auto shown = std::find_if(heads.begin(), heads.end(), [](Rml::Element* h) { return h->IsVisible() && h->GetClientWidth() > 0; });
     if (Rml::Element* head = shown == heads.end() ? nullptr : *shown) {
         const std::string holds = std::string(s.v_screen) + (s.hs_on ? "h" : "") + (s.up_item.empty() ? "" : "u") + (s.jobs_label.empty() ? "" : "j") +
-                                  (s.jobs_any ? "J" : "") + (s.shaders_on ? "S" : "") + (s.ol_in ? "o" : "") + (s.ol_host ? "O" : "") + std::to_string(int(head->GetClientWidth()));
+                                  (s.jobs_any ? "J" : "") + (s.ol_in ? "o" : "") + (s.ol_host ? "O" : "") + std::to_string(int(head->GetClientWidth()));
         int tight = holds == s.head_for ? s.head_tight : 0;
         const bool panel = head->IsClassSet("panel-head");
         float need = 0;

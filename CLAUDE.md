@@ -36,6 +36,7 @@
 - **Launcher** (docs/LAUNCHER.md): `open-ac` alone; `--track`/`--car` (and `tools/quest.sh run`) skip it. A picture:
   `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting|reading|empty|game-files|results [--panel] [--no-base-files]`.
   The Quest's launcher builds the drive's shaders ahead (docs/LAUNCHER.md "Building shaders"): `--shader-cache <file>|off`, pictures `--shaders-share <percent>`.
+  "Building LODs for X" (docs/LAUNCHER.md "Building LODs"): a mod car over 350K triangles gets a lighter main model (`--light-car on|off`, `--build-lods <car folder>`), one without lower levels those.
 - **Headset transfer** (docs/HEADSET_TRANSFER.md): the PC launcher's Headset screen sends over MTP (KDE's kmtpd so
   far); its states as pictures: `--screen headset --headset <state>`; `open-ac --headset-files` tries the real one.
   `open-ac-manager` is that screen alone (and Content folder), for players without a PC drive (`src/manager`; its

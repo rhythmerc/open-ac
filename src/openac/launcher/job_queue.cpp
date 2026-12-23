@@ -5,7 +5,7 @@
 namespace openac::launcher {
 
 namespace {
-bool open_(const Job& j) { return j.state == Job::State::Waiting || j.state == Job::State::Going; }
+bool open_(const Job& j) { return j.open(); }
 } // namespace
 
 JobQueue::JobQueue(Run run, bool pictures) : run_(std::move(run)), pictures_(pictures) { thread_ = std::thread([this] { work(); }); }
@@ -36,6 +36,16 @@ bool JobQueue::add(Job job) {
     return true;
 }
 
+void JobQueue::first(const std::string& key) {
+    std::lock_guard lock(m_);
+    const auto waits = [](const Job& j) { return j.state == Job::State::Waiting; };
+    const auto at = std::find_if(jobs_.begin(), jobs_.end(), [&](const Job& j) { return j.key() == key && waits(j); });
+    const auto to = std::find_if(jobs_.begin(), jobs_.end(), waits);
+    if (at == jobs_.end() || at == to) return;
+    std::rotate(to, at, at + 1);
+    ++changes_;
+}
+
 void JobQueue::cancel(const std::string& key) {
     std::lock_guard lock(m_);
     if (key == going_) {
@@ -53,7 +63,7 @@ void JobQueue::retry(const std::string& key) {
         if (at == jobs_.end()) return;
         Job j = std::move(*at);
         jobs_.erase(at);
-        j.state = Job::State::Waiting, j.why.clear(), j.share = 0, j.done = j.of = 0, j.step = 0, j.installed = {}, j.packed = {};
+        j.state = Job::State::Waiting, j.why.clear(), j.share = 0, j.done = j.of = 0, j.step = 0, j.installed = {}, j.packed = {}, j.before = j.after = 0, j.levels = 0;
         jobs_.push_back(std::move(j));
         ++changes_;
     }
@@ -128,7 +138,7 @@ void JobQueue::work() {
                     jobs_.erase(j);
                     break;
                 }
-                j->packed = std::move(job.packed), j->installed = std::move(job.installed);
+                j->packed = std::move(job.packed), j->installed = std::move(job.installed), j->before = job.before, j->after = job.after, j->levels = job.levels;
                 if (ok) j->state = Job::State::Done, j->share = 1;
                 else j->state = Job::State::Failed, j->why = why.empty() ? "it failed" : why;
                 break;

@@ -257,6 +257,7 @@ if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
   add_executable(openac_tests ${OPENAC_TEST_SOURCES} ${CMAKE_SOURCE_DIR}/src/app/headset_menu.cpp ${CMAKE_SOURCE_DIR}/src/app/args_file.cpp
                               ${CMAKE_SOURCE_DIR}/src/app/headset_settings.cpp ${CMAKE_SOURCE_DIR}/src/app/launcher_lobby.cpp
                               ${CMAKE_SOURCE_DIR}/src/app/controls_hints.cpp
+                              ${CMAKE_SOURCE_DIR}/src/app/car_files.cpp ${CMAKE_SOURCE_DIR}/src/app/car_lod_files.cpp
                               ${REVISITED_DIR}/tests/test_main.cpp)
   target_include_directories(openac_tests PRIVATE ${REVISITED_DIR}/tests ${CMAKE_SOURCE_DIR}/src/app)
   target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb third_party/bcdec)

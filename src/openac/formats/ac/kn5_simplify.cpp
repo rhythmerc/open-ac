@@ -3,7 +3,9 @@
 #include <meshoptimizer.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 namespace openac::ac {
 
@@ -171,11 +173,28 @@ EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const 
         p.distance = std::max(std::sqrt(nearest), 0.05f); // (a mesh at the eye: as if 5 cm off)
         meshes.push_back(std::move(p));
     }
+    // The meshes on a few threads, the largest first (a mesh is one thread's).
+    std::vector<Prepared*> order;
+    for (Prepared& p : meshes)
+        if (!p.indices.empty()) order.push_back(&p);
+    std::sort(order.begin(), order.end(), [](const Prepared* a, const Prepared* b) { return a->indices.size() > b->indices.size(); });
+    const auto stopped = [&] { return opt.stop && *opt.stop; };
+    constexpr float kClose = 1.01f; // the angle sought to this share of itself
+    const float span = std::max(std::log(std::max(opt.most_angle / opt.least_angle, 1.0f)) / std::log(kClose), 1.0f);
+    const float runs = 3 + std::ceil(std::log2(span)); // about, when over the budget
+    int ran = 0;
     auto run = [&](float angle) {
-        size_t t = 0;
-        for (Prepared& p : meshes)
-            if (!p.indices.empty()) t += simplify(p, angle);
-        return t;
+        std::atomic<size_t> next{0}, t{0};
+        const auto work = [&] {
+            for (size_t i; (i = next++) < order.size() && !stopped();) t += simplify(*order[i], angle);
+        };
+        std::vector<std::thread> threads;
+        for (unsigned k = 1; k < std::clamp(std::thread::hardware_concurrency(), 1u, 4u) && k < order.size(); ++k) threads.emplace_back(work);
+        work();
+        for (std::thread& th : threads) th.join();
+        ++ran;
+        if (opt.progress) opt.progress(std::min(float(ran) / runs, 1.0f));
+        return t.load();
     };
     // The least angle that meets the budget: halved in steps of its logarithm between the two bounds.
     float angle = opt.least_angle;
@@ -186,7 +205,7 @@ EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const 
         out.fits = kept <= opt.budget;
         angle = hi;
         if (out.fits) {
-            for (int step = 0; step < 12; ++step) {
+            for (int step = 0; step < 16 && hi / lo > kClose && !stopped(); ++step) {
                 const float mid = std::sqrt(lo * hi);
                 if (run(mid) <= opt.budget) hi = mid;
                 else lo = mid;

@@ -42,6 +42,7 @@ struct SceneOptions {
     bool manual = false;             // DriveOptions::manual
     sim::Aids aids;                  // DriveOptions::aids
     OtherCarsOptions other_cars;
+    bool light_car = OtherCarsOptions::kLight; // DriveOptions::light_car
     int field_threads = -1; // DriveOptions::field_threads
     unsigned race_seed = 0; // DriveOptions::race_seed
     double strength = 1;    // DriveOptions::strength
