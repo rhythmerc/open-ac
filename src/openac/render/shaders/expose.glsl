@@ -12,13 +12,16 @@
 //   (light::ExposureTuning::punch): the shown colours to a power, their saturation with it; 1 is AgX's known "Punchy" look.
 // ACES bends each channel alone, so a bright red goes orange (its green goes on up where the red has stopped): `hue`, 0 .. 1
 // (light::ExposureTuning::hue), is how far its colour goes back to the light's own hue, its brightest and its least channel kept
-// and the third between them where it was. The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
+// and the third between them where it was. `toe`, 0 .. 1 (light::ExposureTuning::shade): how far
+// ACES's toe is let up, two of its own constants raised, a middle grey staying where it was. (Its own uniform: packed in one with the
+// hue, taking them apart cost 0.3 ms on the Quest.)
+// The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
 // going pale).
 //
 // kCurves: which of them this drive can need (render::ShaderSwitches::curves), the others' code left out: 1 << which each,
 // 32 ACES without its toe (with 4); 0: none, the light as it is.
 layout(constant_id = 5) const int kCurves = 63;
-mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, mediump float hue) {
+mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, mediump float hue, mediump float toe) {
     if (kCurves == 0 || gain <= 0.0) return c;
     c *= gain;
     if ((kCurves & 8) != 0 && curve > 5.5) {
@@ -42,12 +45,12 @@ mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, me
             far = curve < -2.5 ? mix(1.0, high, -3.0 - curve) : high * (-1.0 - curve);
             if (far <= 0.0) return c;
         }
-        // (In full precision: its smallest numbers are below half precision's.)
-        const highp vec3 v = 1.465 * (max(c, vec3(0.0)) * mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777));
-        const highp vec3 film = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+        // (In half precision: at most 0.2 of 255 from full; its squares past its largest number from some 180 up, long white by then.)
+        const mediump vec3 was = clamp(c, vec3(0.0), vec3(64.0));
+        const mediump vec3 v = 1.465 * (was * mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777));
+        const mediump vec3 film = (v * (v + (0.0245786 + 0.13 * toe)) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + (0.238081 + 0.19 * toe));
         mediump vec3 shown = clamp(film * mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602), 0.0, 1.0);
-        const highp vec3 was = max(c, vec3(0.0));
-        const highp float low = min(was.r, min(was.g, was.b)), range = max(was.r, max(was.g, was.b)) - low;
+        const mediump float low = min(was.r, min(was.g, was.b)), range = max(was.r, max(was.g, was.b)) - low;
         const mediump float least = min(shown.r, min(shown.g, shown.b)), most = max(shown.r, max(shown.g, shown.b));
         if (range > 1e-5) shown = mix(shown, least + (most - least) * vec3((was - low) / range), hue);
         return mix(c, shown, far);

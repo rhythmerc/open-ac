@@ -177,6 +177,12 @@ them is the player's Tonemapping.
   toe) leaves what is under a middle grey (0.18, the brightest channel) as it is, and is ACES's from 0.36 up: 24%, the lamps' white
   bent as by day. At dusk the toe goes with the day's light. Neutral's white held bends nothing by night unless the night's
   exposure brightens. Other curves not the same by day and night go each by way of none.
+- **ACES's shade** (`--aces-shade <0..1>`, 1; the tab's ACES shade; by day): ACES's toe takes what is under some 5% of the display's light
+  to a third of it or less, which in a wood or on a shaded hill is most of the picture. It is let up as the exposure goes up
+  (`ExposureTuning::toe_let_up`: none where the light ahead is even or bright, whole from 0.8 stops brighter): two of the curve's own
+  constants raised (0.0246 to 0.149, 0.238 to 0.420), a middle grey staying. Trento-Bondone at 9:00 from the Audi
+  quattro's seat, of the picture below 16 of 255: 56% to 27% in the wood by the top (19% with Neutral), 45 to 23, 51 to 36 at the
+  start, 47 to 44 where the way ahead is open sky; Magione by noon as before.
 - **ACES's hue** (`--aces-hue <0..1>`, 0.8; the tab's ACES hue; by day and night): ACES (1.x; Hill's fit) bends each channel alone, its
   red leaking into the green and blue first, so a bright red goes orange. The colour goes this far back to the light's own hue: ACES's
   brightest and least channel kept, the third put between them where the light had it. A little is left, as the very

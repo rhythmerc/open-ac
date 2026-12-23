@@ -1838,6 +1838,7 @@ void Drive::expose() {
     light_.may_curves = curved ? tuning.curves_at(night_, look_.exposure) : 0;
     light_.next_curves = curved ? tuning.curves_at(night_ > 0 ? 0.0f : 1.0f, look_.exposure) : 0;
     light_.exposure_hue = tuning.hue;
+    light_.exposure_toe = exposure_by_day_ > 0 && exposure_.met() ? tuning.toe_let_up(exposure_.stops()) * exposure_by_day_ : 0.0f;
     light_.exposure = follows && exposure_.met() ? std::exp2(exposure_.stops()) : light_.exposure_curve != 0 ? 1.0f : 0.0f;
 }
 
@@ -1851,7 +1852,7 @@ void Drive::meter_light(render::ForwardRenderer& fr) {
         exposure_.meter(light::metered(meter_texels_, side, way, e.window, black)), metered_eyes_ = false;
     }
     if (render::ForwardRenderer::EyeMeter from; fr.take_eye_meter(meter_texels_, from)) {
-        for (gr::Vec3& c : meter_texels_) c = light::unexposed(c, from.gain, from.curve);
+        for (gr::Vec3& c : meter_texels_) c = light::unexposed(c, from.gain, from.curve, from.toe);
         exposure_.meter(light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window, black)), metered_eyes_ = true;
     }
     // (Some ten times a second: the exposure takes a second to follow. The eyes' picture where it can be read (in the headset,

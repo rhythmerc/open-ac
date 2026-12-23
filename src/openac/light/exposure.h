@@ -28,6 +28,11 @@ struct ExposureTuning {
     Curve curve = Curve::Set;
     float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
     float hue = 0.8f; // ACES's, by day and night: how far a bright colour keeps its hue (0: as ACES has it, reds going orange; 1: all of it)
+    // How far ACES's toe, which takes the dark to black, is let up where the light ahead is dark (0: never; 1: whole from
+    // kShaded stops brighter): a forest's or a shaded hill's dark is seen into, a sunlit circuit is as ACES has it.
+    float shade = 1;
+    static constexpr float kShaded = 0.8f;
+    float toe_let_up(float stops) const; // 0 .. 1, at an exposure
     // By night (Look::night_exposure, and the curve with it or without): the night's levels are its look, so it is drawn
     // even where they are met alone, a lit place a little darker, and nothing much brighter; slower, for lamps going by.
     struct Night {
@@ -64,7 +69,7 @@ float metered_eye(const std::vector<gt3r::render::Vec3>& texels, int side, const
                   const gt3r::render::Vec3& eye, const gt3r::render::Vec3& ahead, float window, float black = kBlack);
 // The light that render/shaders/expose.glsl's exposed(light, gain, curve) shows as `shown`: so that the eyes' picture tells
 // the world's light and not the exposure's own. What the curve cut off at white is met as the least that would be.
-gt3r::render::Vec3 unexposed(const gt3r::render::Vec3& shown, float gain, float curve);
+gt3r::render::Vec3 unexposed(const gt3r::render::Vec3& shown, float gain, float curve, float toe = 0);
 
 class Exposure {
 public:

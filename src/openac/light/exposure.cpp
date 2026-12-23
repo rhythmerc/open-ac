@@ -80,7 +80,9 @@ int ExposureTuning::curves_at(float at_night, bool by_day) const {
     return at_night > 0 || !by_day ? bits(curve) | bits(night.curve) : bits(curve);
 }
 
-gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
+float ExposureTuning::toe_let_up(float stops) const { return std::clamp(shade, 0.0f, 1.0f) * std::clamp(stops / kShaded, 0.0f, 1.0f); }
+
+gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve, float toe) {
     if (gain <= 0) return shown;
     const bool toeless = curve < 0;
     const int which = toeless ? 2 : curve > 5.5f ? 3 : curve > 3.5f ? 2 : curve > 1.5f ? 1 : 0;
@@ -100,7 +102,7 @@ gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve) {
             y = std::pow(std::clamp(film, 1e-6f, 1.0f), 2.2f * (1 + 0.35f * punch));
         } else if (which == 2) {
             const float v = 1.465f * x;
-            y = std::clamp((v * (v + 0.0245786f) - 0.000090537f) / (v * (0.983729f * v + 0.4329510f) + 0.238081f), 0.0f, 1.0f);
+            y = std::clamp((v * (v + 0.0245786f + 0.1248f * toe) - 0.000090537f) / (v * (0.983729f * v + 0.4329510f) + 0.238081f + 0.1824f * toe), 0.0f, 1.0f);
         } else if (x > 0.6f) {
             const float w = which == 1 ? (std::max(gain, 1.0f) - 0.6f) * 2.5f : 8.5f, t = (x - 0.6f) * 2.5f;
             y = 0.6f + 0.4f * std::min(t * (1 + t / (w * w)) / (1 + t), 1.0f);

@@ -353,6 +353,10 @@ TEST(light_exposure) {
     near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
     near_to(film.shader_curve_at(0, false), 0, 1e-6), near_to(film.shader_curve_at(0.5f, false), -1.5, 1e-6);
     CHECK(film.curves_at(0, true) == 4 && film.curves_at(0.5f, true) == (4 | 32) && neutral.curves_at(0, true) == 2 && neutral.curves_at(1, true) == 2);
+    // ACES's toe is let up where the light ahead is dark, never in a sunlit place, a middle grey staying as it is.
+    near_to(t.toe_let_up(-0.5f), 0, 1e-6), near_to(t.toe_let_up(0.4f), 0.5, 1e-6), near_to(t.toe_let_up(1.5f), 1, 1e-6);
+    for (float toe : {0.0f, 0.5f, 1.0f}) near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, 5, toe).y, 0.18, 0.004);
+    CHECK(light::unexposed({0.01f, 0.01f, 0.01f}, 1, 5, 1).y < 0.7f * light::unexposed({0.01f, 0.01f, 0.01f}, 1, 5).y);
     light::ExposureTuning by_hand;
     by_hand.night.curve = Curve::None, by_hand.curve = Curve::Agx;
     CHECK(by_hand.toned(true) == by_hand);

@@ -795,6 +795,9 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     float hue = e.hue * 100;
     slider("ACES hue", "##exposure-hue", hue, 0, 100, "%.0f%%", "How far a bright colour keeps its own hue under ACES (0: as ACES has it, reds going orange; 100: all of it)");
     e.hue = hue / 100;
+    float shade = e.shade * 100;
+    slider("ACES shade", "##exposure-shade", shade, 0, 100, "%.0f%%", "How far ACES lets its darkest up where the light ahead is dark, a forest or a shaded hill (0: never, they go to black; a sunlit circuit is the same either way)");
+    e.shade = shade / 100;
     ImGui::BeginDisabled(!live.look.linear);
     ImGui::Checkbox("Hard sun", &live.look.hard_sun);
     ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
@@ -822,9 +825,9 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     ImGui::SetItemTooltip("Every value here back, the day's and the night's; not the two Follows nor Hard sun");
     const light::ExposureTuning used = e.toned(live.look.filmic);
     if (chosen)
-        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --aces-hue %.2f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
+        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --aces-hue %.2f --aces-shade %.2f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
                     double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds), e.by_eyes ? "eyes" : e.by_head ? "head" : "car",
-                    light::ExposureTuning::kCurveNames[int(used.curve)], double(e.punch), double(e.hue), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
+                    light::ExposureTuning::kCurveNames[int(used.curve)], double(e.punch), double(e.hue), double(e.shade), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
                     used.night.curve == Curve::None ? "off" : light::ExposureTuning::kCurveNames[int(used.night.curve)]);
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;

@@ -183,7 +183,7 @@
 //                                                       <even at>,<darkest>,<lightest>,<window>,<seconds>]
 //            [--exposure-by car | head | eyes]           met about the car, the way it points or the head looks; or in what
 //                                                        the eyes see, the cabin too (the default)
-//            [--tonemapping filmic | neutral] the player's; [--exposure-curve soft | white | aces | agx | aces-night] [--exposure-punch <0..2>] [--aces-hue <0..1>] how the brightest is bent short of white
+//            [--tonemapping filmic | neutral] the player's; [--exposure-curve soft | white | aces | agx | aces-night] [--exposure-punch <0..2>] [--aces-hue <0..1>] [--aces-shade <0..1>] how the brightest is bent short of white
 //            [--night-exposure on | off] [--night-exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<seconds>]
 //            [--night-curve off | soft | white | aces | agx | aces-night] the same by night, each its own
 //            [--night-ambient <x>]                       the night's own ambient light times this
@@ -884,6 +884,7 @@ int main(int argc, char** argv) {
             else std::fprintf(stderr, "%s %s: %ssoft, white, aces, agx or aces-night\n", a.c_str(), name.c_str(), by_night ? "off, " : "");
         }
         else if (a == "--exposure-punch" && i + 1 < argc) scene.light_levels.exposure.punch = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
+        else if (a == "--aces-shade" && i + 1 < argc) scene.light_levels.exposure.shade = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--aces-hue" && i + 1 < argc) scene.light_levels.exposure.hue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = scene.light_levels.ambient_exposed = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--night-ambient" && i + 1 < argc) scene.light_levels.night_ambient = std::max(float(std::atof(argv[++i])), 0.0f);
