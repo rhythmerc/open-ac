@@ -1,5 +1,6 @@
 #pragma once
-// A car put together for the tests (numbers of our own, in the range of a small road car): its data files.
+// A car put together for the tests (numbers of our own, in the range of a small road car): its data files. Its rods press
+// its springs by what they carry, so that it rests at its design height.
 
 #include <map>
 #include <string>
@@ -9,9 +10,9 @@ inline std::map<std::string, std::string> small_car_files() {
     f["car.ini"] = "[BASIC]\nGRAPHICS_OFFSET=0,-0.5,0\nTOTALMASS=1000\nINERTIA=1.7,1.4,3.8\n[CONTROLS]\nSTEER_LOCK=450\nSTEER_RATIO=15\n";
     f["suspensions.ini"] = "[BASIC]\nWHEELBASE=2.4\nCG_LOCATION=0.6\n[ARB]\nFRONT=10000\nREAR=5000\n"
                            "[FRONT]\nTYPE=STRUT\nSTRUT_CAR=0.1,0.5,-0.05\nWBTYRE_BOTTOM=0.05,-0.1,0\n"
-                           "BASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=30000\nBUMP_STOP_RATE=80000\n"
+                           "BASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0.08502\nSPRING_RATE=30000\nBUMP_STOP_RATE=80000\n"
                            "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n"
-                           "[REAR]\nTYPE=AXLE\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=25000\nBUMP_STOP_RATE=80000\n"
+                           "[REAR]\nTYPE=AXLE\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0.06278\nSPRING_RATE=25000\nBUMP_STOP_RATE=80000\n"
                            "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n";
     const std::string tyre = "RADIUS=0.3\nWIDTH=0.2\nANGULAR_INERTIA=1.2\nRATE=220000\nDX_REF=1.1\nDY_REF=1.1\nFZ0=2500\n"
                              "LS_EXPX=0.85\nLS_EXPY=0.85\nFRICTION_LIMIT_ANGLE=8\nFALLOFF_LEVEL=0.85\nFALLOFF_SPEED=3\n";

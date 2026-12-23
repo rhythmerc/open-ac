@@ -701,19 +701,21 @@ docs/PHYSICS.md says what the simulation does with each.
   inertia is taken from; `GRAPHICS_OFFSET` moves the 3D model only, from the center of gravity (y about minus the
   center of gravity's height, so the model's origin is at the ground). [CONTROLS]: `STEER_LOCK` degrees of the
   steering wheel from center to full lock, `STEER_RATIO` steering wheel degrees per road wheel degree.
+  `LINEAR_STEER_ROD_RATIO` ✔ the rack's meters for each degree of (steering wheel / `STEER_RATIO`): the wheels turn by it
+  and the track rods' hardpoints, only about by the ratio (docs/PHYSICS.md "Steering").
   ✔ The ratio is negative in 32 of the install's 178 cars (most of the Lotuses, Toyotas and Nissans, the Alfa Romeo GTA's
   -16): the game turns the wheels by its size. The GTA at a crawl at full lock (450 degrees at its wheel, under 2 degrees of
   slip) turns at a rate that puts its front wheels at 29 degrees (450 / 16 = 28); taken as written they would turn 450.
 - `suspensions.ini` [BASIC]: `WHEELBASE` m; `CG_LOCATION` the front's share of the weight (0..1). [FRONT] / [REAR]:
-  `TRACK` m; `BASEY` the wheel center's height below the center of gravity (negative), so the center of gravity
-  sits at the wheel's radius plus |BASEY| over the ground (less the tire's give: checked against GRAPHICS_OFFSET
-  on stock road cars, docs/PHYSICS.md); `ROD_LENGTH` positive raises the ride height, per its comment ❓;
+  `TRACK` m; `BASEY` the wheel center's height below the center of gravity (negative) at the
+  design position; `ROD_LENGTH` ✔ m the spring is pressed there, so more of it raises the ride height; `HUB_MASS` kg the
+  spring does not carry; `TOE_OUT` m the track rod is longer by;
   `SPRING_RATE` and `PROGRESSIVE_SPRING_RATE` the wheel rate (N/m, N/m per m); `BUMP_STOP_RATE`;
   `BUMPSTOP_UP` / `BUMPSTOP_DN` m from the suspension's design position to the upper and lower stops;
   `PACKER_RANGE` the travel before the packers ❓ (its reference is not clear: unused); `DAMP_BUMP`, `DAMP_REBOUND`
   and their `DAMP_FAST_*` with `*THRESHOLD` speeds (wheel rates, N s/m). [ARB] `FRONT`, `REAR` stiffnesses.
-  `TYPE` `DWB` (double wishbones), `STRUT`, `AXLE` and others. The hardpoints ❓ (read so; their files' comments do
-  not say): x, y, z in meters from the wheel's center, x inboard, y up, z forward (a wishbone's front chassis point
+  `TYPE` `DWB` (double wishbones), `STRUT`, `AXLE` and others. The hardpoints ✔ (read so, the steering, camber and roll come out
+  as the game's: docs/REFERENCE.md): x, y, z in meters from the wheel's center, x inboard, y up, z forward (a wishbone's front chassis point
   has the larger z). `WBCAR_*` the chassis's ends of the wishbones and `WBTYRE_*` the hub's, `WBCAR_STEER` and
   `WBTYRE_STEER` the track rod's; `STRUT_CAR` the strut's top and `STRUT_TYRE` its foot (on the strut cars
   checked, the same point as `WBTYRE_BOTTOM`). The steering axis read so, through `WBTYRE_BOTTOM` and `WBTYRE_TOP`
@@ -721,11 +723,13 @@ docs/PHYSICS.md says what the simulation does with each.
   inclination, trail ahead of the contact patch and scrub radius of: the Abarth 500 3.3 degrees, 10.4, 28 mm,
   10 mm; the BMW M3 E30 9.0, 7.5, 54, 32; the Mazda MX-5 ND 8.0, 14.5, 26, 49 (as such cars are built).
 - `tyres.ini`: [COMPOUND_DEFAULT] `INDEX` picks the compound: 0 the [FRONT] / [REAR] sections, n the [FRONT_n] /
-  [REAR_n] ones ❓ (index 1 as [FRONT_1] is our reading). Per compound: `RADIUS`, `WIDTH` m; `ANGULAR_INERTIA`
+  [REAR_n] ones ✔. Per compound: `RADIUS`, `WIDTH` m; `ANGULAR_INERTIA`
   kg m²; `RATE` the tire's vertical stiffness N/m; `DX_REF`, `DY_REF` grip at the reference load `FZ0` N;
   `LS_EXPX`, `LS_EXPY` load sensitivity exponents; `FRICTION_LIMIT_ANGLE` the slip angle of peak grip, degrees;
-  `FALLOFF_LEVEL` the grip left well past the peak, `FALLOFF_SPEED` how soon; `CAMBER_GAIN`; `DCAMBER_0`,
-  `DCAMBER_1`: grip times 1 - (c DCAMBER_0 + c² DCAMBER_1), c the camber's size in radians;
+  `FALLOFF_LEVEL` the grip left well past the peak, `FALLOFF_SPEED` how soon ❓; `CAMBER_GAIN` ✔ the slip a camber adds, times its sine; `DCAMBER_0`,
+  `DCAMBER_1` ✔: grip times 1 ± c DCAMBER_0 + c² DCAMBER_1, c the camber's size in radians, + where the wheel leans the way
+  it pushes; `FLEX_GAIN` ✔ the peak's slip's growth with load / `FZ0`; `SPEED_SENSITIVITY` ✔ grip over 1 + it × the sliding
+  speed (m/s); `PRESSURE_IDEAL` psi, with `PRESSURE_D_GAIN` (grip lost a psi) and `PRESSURE_FLEX_GAIN` ✔;
   `ROLLING_RESISTANCE_0` (constant), `_1` (times speed squared), `_SLIP` (times slip angle).
 - `engine.ini` [HEADER] `POWER_CURVE`: a table of torque (N m) by rpm ❓ (at the engine or the wheels is not
   stated: taken as the engine's). [ENGINE_DATA] `INERTIA`, `MINIMUM` idle rpm, `LIMITER` rpm. [COAST_REF] `RPM` and

@@ -15,7 +15,7 @@ namespace {
 constexpr double kGravity = 9.81;       // m/s²
 constexpr double kAirDensity = 1.22;    // kg/m³
 constexpr double kSlipFloor = 3;        // m/s: the least speed slips are measured against
-constexpr double kPeakSlipRatio = 0.12; // the slip ratio of peak longitudinal grip
+constexpr double kClutchPower = 1.5;      // a slipping clutch passes MAX_TORQUE x its engagement to this (measured: docs/REFERENCE.md)
 constexpr double kClutchStiffness = 2000; // N m s/rad: a locked clutch's coupling
 constexpr double kLockStiffness = 2000;   // N m s/rad: a differential's coupling while it holds
 // An aid lets a wheel's brake go (ABS) or the throttle (traction control) until the slip ratio is back within this of
@@ -66,10 +66,17 @@ struct Contact {
     V3 point, normal, heading, side; // world; heading and side in the ground's plane
     double vx = 0, vy = 0, denom = 1;
     double peak_x = 0, peak_y = 0;   // N
+    double slip = 1;                 // the slip of peak grip, along and across alike
+    double thrust = 0;               // the camber's slip across, of the peak's
+    double lean = 0;                 // the camber's size, rad
     int surface = -1;
 };
 
 } // namespace
+
+double rolling_resistance(const TyreSpec& t, double load, double v) {
+    return (t.rolling_resistance_0 + t.rolling_resistance_1 * v * v) * (1 + std::max(0.0, load) / 1000);
+}
 
 std::optional<Aid> aid_named(std::string_view name) {
     if (name == "off") return Aid::Off;
@@ -104,7 +111,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
         const AxleSpec& ax = front ? spec_.front : spec_.rear;
         corners_[size_t(i)] = {V3{(left ? 0.5 : -0.5) * ax.track, ax.basey, front ? to_front : -to_rear}, &ax,
                                front ? steering_axis(ax, ax.tyre.radius) : SteeringAxis{},
-                               m * kGravity * (front ? spec_.cg_front : 1 - spec_.cg_front) / 2, front, left};
+                               m * kGravity * (front ? spec_.cg_front : 1 - spec_.cg_front) / 2, front, left, suspension_kinematics(ax, front ? spec_.steer_rack : 0)};
     }
     const double w = spec_.inertia_box[0], h = spec_.inertia_box[1], l = spec_.inertia_box[2];
     const V3 d{m / 12 * (h * h + l * l), m / 12 * (w * w + l * l), m / 12 * (w * w + h * h)};
@@ -117,6 +124,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
     if (peak > 0)
         while (top_rpm_ > spec_.idle_rpm && lut(spec_.torque, top_rpm_) < 0.1 * peak) top_rpm_ -= 10;
     set_aids(aids_);
+    find_rest();
 }
 
 void CarSim::set_wet(double wetness, double water) {
@@ -127,10 +135,32 @@ void CarSim::set_wet(double wetness, double water) {
     }
 }
 
-double CarSim::rest_height() const {
-    double sum = 0;
-    for (const Corner& c : corners_) sum += c.axle->tyre.radius - c.design.y - c.static_load / c.axle->tyre.rate;
-    return sum / 4;
+void CarSim::set_tyre_state(size_t i, double temperature, double pressure) {
+    const TyreSpec& t = corners_[i].axle->tyre;
+    tyre_grip_[i] = t.performance.empty() ? 1 : lut(t.performance, temperature);
+    tyre_peak_[i] = tyre_roll_[i] = 1;
+    if (t.pressure_ideal <= 0) return;
+    tyre_grip_[i] *= std::max(0.0, 1 - t.pressure_d_gain * std::fabs(pressure - t.pressure_ideal));
+    tyre_roll_[i] = std::max(0.5, 1 + 0.01 * t.pressure_rr_gain * (t.pressure_ideal - pressure));
+    // (as stiff whatever its grip: the slip of the peak goes with the grip; and softer the lower the pressure)
+    tyre_peak_[i] = std::max(0.3, tyre_grip_[i] * (1 + t.pressure_flex_gain * (t.pressure_ideal / std::max(5.0, pressure) - 1)));
+}
+
+void CarSim::find_rest() {
+    std::array<double, 2> height{}; // of the center of gravity's level over each axle's ground
+    for (size_t a = 0; a < 2; ++a) {
+        const Corner& co = corners_[a * 2];
+        double lo = -co.axle->bumpstop_dn, hi = co.axle->bumpstop_up + 0.2;
+        for (int k = 0; k < 50; ++k) {
+            const double mid = 0.5 * (lo + hi);
+            (support(a * 2, mid, mid) < co.static_load ? lo : hi) = mid;
+        }
+        rest_.travel[a] = 0.5 * (lo + hi);
+        height[a] = co.axle->tyre.radius - co.static_load / co.axle->tyre.rate - co.design.y - rest_.travel[a];
+    }
+    const double front = corners_[0].design.z, rear = corners_[2].design.z;
+    rest_.pitch = std::atan2(height[0] - height[1], front - rear);
+    rest_.height = height[1] + (height[0] - height[1]) * -rear / (front - rear);
 }
 
 double CarSim::forward_speed() const { return dot(s_.velocity, s_.rotation.matrix().column(2)); }
@@ -148,25 +178,39 @@ void CarSim::place(const V3& ground_point, const V3& forward, int gear) {
         if (length(axis) > 1e-9) s_.rotation = Quat::axis_angle(axis, std::acos(std::clamp(hit->normal.y, -1.0, 1.0))) * s_.rotation;
         up = hit->normal;
     }
-    s_.position = at + up * rest_height();
+    s_.position = at + up * rest_.height;
+    s_.rotation = s_.rotation * Quat::axis_angle({1, 0, 0}, -rest_.pitch); // (about its left: + the nose down)
+    for (size_t i = 0; i < 4; ++i) s_.wheels[i].travel = rest_.travel[i / 2];
     s_.engine_omega = rad(spec_.idle_rpm * 6);
     s_.gear = std::clamp(gear, -1, int(spec_.gears.size()));
     shift_wait_ = 0;
 }
 
-double CarSim::spring_force(const SpringSpec& a, double preload, double travel) const {
-    double f = preload + a.spring_rate * travel;
-    if (travel > 0) f += 0.5 * a.progressive_rate * travel * travel;
+double CarSim::spring_force(const SpringSpec& a, double travel) const {
+    const double x = std::max(0.0, travel + a.rod_length);
+    double f = (a.spring_rate + a.progressive_rate * x) * x;
     if (travel > a.bumpstop_up) f += a.bump_stop_rate * (travel - a.bumpstop_up);
     return f;
 }
 
-double CarSim::support(size_t i, double travel) const {
+double CarSim::support(size_t i, double travel, double other) const {
+    const AxleSpec& ax = *corners_[i].axle;
+    double f = ax.hub_mass * kGravity + spring_force(ax, travel);
+    if (ax.has_heave) f += spring_force(ax.heave, 0.5 * (travel + other));
+    return f;
+}
+
+double CarSim::carried(size_t i) const {
     const Corner& co = corners_[i];
-    const AxleSpec& ax = *co.axle;
-    double f = spring_force(ax, co.static_load, travel);
-    if (ax.has_heave) f += 0.5 * spring_force(ax.heave, 0, 0.5 * (travel + s_.wheels[i ^ 1].travel));
-    return std::max(0.0, f);
+    const WheelState& w = s_.wheels[i];
+    if (!w.contact) return 0;
+    const double at = std::clamp((w.travel - co.lean.from) / co.lean.step, 0.0, Kinematics::kPoints - 1.001);
+    const size_t k = size_t(at);
+    const auto mix = [&](const std::array<double, Kinematics::kPoints>& t) { return t[k] + (t[k + 1] - t[k]) * (at - double(k)); };
+    // (the tire's force in the car's own directions: ahead, and out from the car)
+    const double c = std::cos(w.steer), s = std::sin(w.steer);
+    const double ahead = w.fx * c - w.fy * s, left = w.fx * s + w.fy * c;
+    return -((co.left ? left : -left) * mix(co.lean.out) + ahead * mix(w.fx > 0 ? co.lean.ahead_driven : co.lean.ahead)) - lifts_[i];
 }
 
 double CarSim::damper_force(const SpringSpec& a, double v) const {
@@ -182,22 +226,40 @@ double CarSim::damper_force(const SpringSpec& a, double v) const {
 // a third of the patch's half length a, falling to nothing as the combined slip θ (1 at the peak of grip) reaches
 // 1: t = a/3 (1 - 3θ + 3θ² - θ³) / (1 - θ + θ²/3). The patch's half length is the chord of the deflected tire,
 // √(2Rδ - δ²). (H. B. Pacejka, Tire and Vehicle Dynamics, the brush model.)
-double CarSim::pneumatic_trail(const TyreSpec& t, double deflection, double kappa, double tan_alpha) const {
+double CarSim::pneumatic_trail(const TyreSpec& t, double deflection, double slip) const {
     const double d = std::clamp(deflection, 0.0, double(t.radius));
     const double a = std::sqrt(std::max(0.0, 2 * t.radius * d - d * d));
-    const double sx = kappa / kPeakSlipRatio, sy = tan_alpha / std::tan(rad(std::max(1.0f, t.friction_limit_angle)));
-    const double th = std::min(std::hypot(sx, sy), 1.0);
+    const double th = std::min(slip, 1.0);
     return a / 3 * (1 - 3 * th + 3 * th * th - th * th * th) / (1 - th + th * th / 3);
 }
 
-void CarSim::tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const {
-    const double sx = kappa / kPeakSlipRatio, sy = tan_alpha / std::tan(rad(std::max(1.0f, t.friction_limit_angle)));
+double CarSim::camber(size_t i, const M3& body, const V3& ground_normal) const {
+    const Corner& co = corners_[i];
+    const WheelState& w = s_.wheels[i];
+    const double at = std::clamp((w.travel - co.lean.from) / co.lean.step, 0.0, Kinematics::kPoints - 1.001);
+    const size_t k = size_t(at);
+    const double f = at - double(k);
+    const auto mix = [&](const std::array<std::array<double, 3>, Kinematics::kPoints>& t) {
+        return V3{t[k][0] + (t[k + 1][0] - t[k][0]) * f, t[k][1] + (t[k + 1][1] - t[k][1]) * f, t[k][2] + (t[k + 1][2] - t[k][2]) * f};
+    };
+    V3 axle = mix(co.lean.axle);
+    if (co.lean.beam) axle.y += (w.travel - s_.wheels[i ^ 1].travel) / std::max(0.5f, co.axle->track);
+    // (turned about the steering axis; a right wheel is the left's mirror, which turns the other way)
+    const double turn = co.left ? w.steer : -w.steer;
+    if (turn != 0) axle = Quat::axis_angle(mix(co.lean.steering), turn).matrix() * axle;
+    if (!co.left) axle.x = -axle.x;
+    return -std::asin(std::clamp(dot(normalize(body * axle), ground_normal), -1.0, 1.0));
+}
+
+void CarSim::tyre_force(const TyreSpec& t, double dx, double dy, double sx, double sy, double& fx, double& fy) const {
     const double s = std::hypot(sx, sy);
     if (s < 1e-9) {
         fx = fy = 0;
         return;
     }
-    const double shape = s <= 1 ? 2 * s / (1 + s * s) : t.falloff_level + (1 - t.falloff_level) * std::exp(-(s - 1) * t.falloff_speed);
+    // Up to the peak the brush model's cubic; past it falling as 1 / s towards FALLOFF_LEVEL.
+    const double left = 1 - std::min(s, 1.0);
+    const double shape = s <= 1 ? 1 - left * left * left : t.falloff_level + (1 - t.falloff_level) / s;
     fx = dx * shape * sx / s;
     fy = -dy * shape * sy / s;
 }
@@ -299,10 +361,11 @@ void CarSim::step(const Controls& c) {
         torque += cross(at - s_.position, f);
     };
 
-    // Suspension: each wheel's ray from the top of its travel along the body's down; the travel where the spring
-    // and the tire carry the same load (the hub has no mass of its own).
+    // Suspension: each wheel's ray from the top of its travel along the body's down; the travel where what
+    // holds the body up and the tire carry the same load (the hub has weight, no inertia of its own).
     std::array<Contact, 4> ct{};
-    std::array<double, 4> load{};
+    std::array<double, 4> load{}, across_travel{}, across_speed{};
+    for (size_t i = 0; i < 4; ++i) across_travel[i] = s_.wheels[i].travel, across_speed[i] = s_.wheels[i].travel_speed;
     for (size_t i = 0; i < 4; ++i) {
         const Corner& co = corners_[i];
         const AxleSpec& ax = *co.axle;
@@ -321,21 +384,26 @@ void CarSim::step(const Controls& c) {
             }
             if (hit && hit->point.y - bottom > kClimb * t.radius) hit.reset();
         }
-        double travel = -ax.bumpstop_dn, deflection = 0;
-        if (hit) {
-            const double x = ax.bumpstop_up + 2 * t.radius - hit->distance; // the tire's deflection at travel 0
-            double lo = -ax.bumpstop_dn, hi = std::max(lo, x);
-            if (support(i, lo) < t.rate * (x - lo)) {
-                for (int k = 0; k < 40; ++k) {
-                    const double mid = 0.5 * (lo + hi);
-                    (support(i, mid) < t.rate * (x - mid) ? lo : hi) = mid;
-                }
+        // The travel at which the tire carries what the wheel does: its hub, springs, arms, the anti-roll bar and the
+        // dampers at the speed that travel takes, all at once (the other wheel's from the step before). Off the ground it
+        // drops as its dampers let it.
+        const double was = w.travel, x = hit ? ax.bumpstop_up + 2 * t.radius - hit->distance : -1e9; // (the tire's deflection at travel 0)
+        const double other = across_travel[i ^ 1], other_speed = across_speed[i ^ 1], arms = carried(i);
+        const auto speed_to = [&](double at) { return std::clamp((at - was) / dt, -3.0, 3.0); };
+        const auto carries = [&](double at) {
+            double f = support(i, at, other) + arms + damper_force(ax, speed_to(at)) + ax.arb * (at - other);
+            if (ax.has_heave) f += damper_force(ax.heave, 0.5 * (speed_to(at) + other_speed));
+            return f - t.rate * std::max(0.0, x - at);
+        };
+        double lo = -ax.bumpstop_dn, hi = std::max({lo, x, was});
+        if (carries(lo) < 0) {
+            for (int k = 0; k < 24; ++k) { // (to some 0.01 N)
+                const double mid = 0.5 * (lo + hi);
+                (carries(mid) < 0 ? lo : hi) = mid;
             }
-            travel = 0.5 * (lo + hi);
-            if (support(i, -ax.bumpstop_dn) >= t.rate * (x + ax.bumpstop_dn)) travel = -ax.bumpstop_dn;
-            deflection = x - travel;
-        }
-        w.travel_speed = std::clamp((travel - w.travel) / dt, -3.0, 3.0);
+        } else hi = lo;
+        const double travel = 0.5 * (lo + hi), deflection = x - travel;
+        w.travel_speed = speed_to(travel);
         w.travel = travel;
         w.deflection = std::max(0.0, deflection);
         w.contact = hit && deflection > 0;
@@ -350,25 +418,16 @@ void CarSim::step(const Controls& c) {
         k.normal = hit->normal;
         k.surface = hit->surface;
         w.surface = hit->surface;
-        load[i] = t.rate * w.deflection + damper_force(ax, w.travel_speed);
-    }
-    for (size_t a = 0; a < 4; a += 2) { // anti-roll bars: the travel's difference across an axle
-        const AxleSpec& ax = *corners_[a].axle;
-        const double arb = ax.arb * (s_.wheels[a].travel - s_.wheels[a + 1].travel);
-        if (ct[a].on) load[a] += arb;
-        if (ct[a + 1].on) load[a + 1] -= arb;
-        if (!ax.has_heave) continue;
-        // The heave damper: on the wheels' mean travel speed, half at each.
-        const double heave = 0.5 * damper_force(ax.heave, 0.5 * (s_.wheels[a].travel_speed + s_.wheels[a + 1].travel_speed));
-        if (ct[a].on) load[a] += heave;
-        if (ct[a + 1].on) load[a + 1] += heave;
+        load[i] = t.rate * w.deflection;
     }
 
     // The contact patches: heading, slip speeds, peak forces.
     const double steer = -std::clamp(c.steer, -1.0, 1.0) * rad(spec_.steer_lock / std::max(1.0f, spec_.steer_ratio));
     for (size_t i = 0; i < 4; ++i) {
         WheelState& w = s_.wheels[i];
-        w.steer = i < 2 ? steer : 0;
+        const Kinematics& rods = corners_[i].lean;
+        const bool by_ratio = i < 2 && spec_.steer_rack == 0; // (its rods unknown)
+        w.steer = by_ratio ? steer : rods.tie ? rods.heading_at(w.travel, i < 2 ? -std::clamp(c.steer, -1.0, 1.0) * spec_.steer_rack : 0.0, corners_[i].left) : 0.0;
         w.load = std::max(0.0, load[i]);
         Contact& k = ct[i];
         if (!k.on) continue;
@@ -380,21 +439,35 @@ void CarSim::step(const Controls& c) {
         k.vx = dot(v, k.heading), k.vy = dot(v, k.side);
         k.denom = std::max(std::fabs(k.vx), kSlipFloor);
         const Surface& surf = ground_.surface(k.surface);
-        const double camber = std::fabs(rad(corners_[i].axle->static_camber));
-        const double camber_factor = 1 - (camber * t.dcamber0 + camber * camber * t.dcamber1);
+        const double lean = w.camber = camber(i, R, k.normal);
         const double fz = w.load / std::max(1.0f, t.fz0);
-        const double friction = surf.friction * (wetness_ > 0 || water_ > 0 ? (surf.key.find("KERB") != std::string::npos ? wet_kerb_ : wet_grip_)[i < 2 ? 0 : 1] : 1.0);
-        k.peak_x = t.dx_ref * t.fz0 * std::pow(fz, double(t.ls_expx)) * camber_factor * friction;
-        k.peak_y = t.dy_ref * t.fz0 * std::pow(fz, double(t.ls_expy)) * camber_factor * friction;
+        const double friction = surf.friction * (wetness_ > 0 || water_ > 0 ? (surf.key.find("KERB") != std::string::npos ? wet_kerb_ : wet_grip_)[i < 2 ? 0 : 1] : 1.0) * tyre_grip_[i];
+        k.slip = kPeakSlip * tyre_peak_[i] * std::tan(rad(std::max(1.0f, t.friction_limit_angle))) * std::max(0.2, 1 + t.flex_gain * (fz - 1));
+        k.thrust = (corners_[i].left ? -1 : 1) * t.camber_gain * std::sin(lean) / k.slip;
+        k.lean = std::fabs(lean);
+        k.peak_x = t.dx_ref * t.fz0 * std::pow(fz, double(t.ls_expx)) * friction;
+        k.peak_y = t.dy_ref * t.fz0 * std::pow(fz, double(t.ls_expy)) * friction;
     }
-    auto fx_at = [&](size_t i, double omega) {
-        const Contact& k = ct[i];
-        if (!k.on) return 0.0;
-        const TyreSpec& t = corners_[i].axle->tyre;
-        double fx, fy;
-        tyre_force(t, k.peak_x, k.peak_y, (omega * t.radius - k.vx) / k.denom, k.vy / k.denom, fx, fy);
-        return fx;
+    // A tire's force along and across at its wheel's spin, and its slips over the peak's: those against the speed the
+    // tread runs at (the brush model's; so a locked wheel's force is against its slide, whichever way), never less than
+    // the floor. Its grip falls by the speed the tread slides at, and grows by a camber that leans the way it pushes, or
+    // falls by one that leans the other (docs/PHYSICS.md "Tires").
+    struct TyreForce {
+        double fx = 0, fy = 0, sx = 0, sy = 0;
     };
+    auto tyre_at = [&](size_t i, double omega) {
+        const Contact& k = ct[i];
+        const TyreSpec& t = corners_[i].axle->tyre;
+        const double tread = omega * t.radius, over = std::max(std::fabs(tread), kSlipFloor);
+        TyreForce f;
+        f.sx = (tread - k.vx) / over / k.slip, f.sy = k.vy / over / k.slip + k.thrust;
+        const double helps = f.sy * k.thrust >= 0 ? 1 : -1;
+        const double by_camber = std::max(0.1, 1 + helps * k.lean * t.dcamber0 + k.lean * k.lean * t.dcamber1);
+        const double grip = by_camber / (1 + t.speed_sensitivity * std::hypot(tread - k.vx, k.vy));
+        tyre_force(t, k.peak_x * grip, k.peak_y * grip, f.sx, f.sy, f.fx, f.fy);
+        return f;
+    };
+    auto fx_at = [&](size_t i, double omega) { return ct[i].on ? tyre_at(i, omega).fx : 0.0; };
 
     // Wheel spin, implicit in each tire's longitudinal force (linearized about the present spin), the driven wheels
     // and the engine solved together while the clutch holds.
@@ -450,7 +523,7 @@ void CarSim::step(const Controls& c) {
     };
     size_t clutch = SIZE_MAX;
     if (engage > 0) clutch = add({1, -ratio * share[0], -ratio * share[1], -ratio * share[2], -ratio * share[3]}, kClutchStiffness,
-                                 spec_.clutch_max_torque * engage);
+                                 spec_.clutch_max_torque * std::pow(engage, kClutchPower));
     // A differential's lock: its preload and its share of the torque coming in (the clutch's, the step before, through
     // the gears), by its power or coast fraction as that torque drives or brakes.
     const double t_in = ratio * last_clutch_torque_;
@@ -521,7 +594,7 @@ void CarSim::step(const Controls& c) {
         // (each front wheel MAX_TORQUE x FRONT_SHARE at the full pedal, each rear the rest: docs/PHYSICS.md)
         double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) * abs_.pass[i];
         if (i >= 2) friction += spec_.handbrake_torque * hand / 2;
-        if (ct[i].on) friction += t.radius * (t.rolling_resistance_0 + t.rolling_resistance_1 * ct[i].vx * ct[i].vx);
+        if (ct[i].on) friction += t.radius * rolling_resistance(t, s_.wheels[i].load, ct[i].vx) * tyre_roll_[i];
         const double d = dt * friction / inertia[i];
         omega[i] = std::fabs(omega[i]) <= d ? 0 : omega[i] - std::copysign(d, omega[i]);
     }
@@ -534,21 +607,22 @@ void CarSim::step(const Controls& c) {
         w.turn = std::fmod(w.turn + omega[i] * dt, 2 * kPi);
         const Contact& k = ct[i];
         if (!k.on) {
-            w.fx = w.fy = w.slip_ratio = w.slip_angle = w.trail = w.aligning = w.peak_x = w.peak_y = 0;
+            w.fx = w.fy = w.slip_ratio = w.slip_angle = w.trail = w.aligning = w.peak_x = w.peak_y = w.camber = 0;
             continue;
         }
         const TyreSpec& t = corners_[i].axle->tyre;
         w.slip_ratio = (omega[i] * t.radius - k.vx) / k.denom;
         w.slip_angle = std::atan(k.vy / k.denom);
-        w.peak_x = w.slip_ratio / kPeakSlipRatio;
-        w.peak_y = (k.vy / k.denom) / std::tan(rad(std::max(1.0f, t.friction_limit_angle)));
-        tyre_force(t, k.peak_x, k.peak_y, w.slip_ratio, k.vy / k.denom, w.fx, w.fy);
+        const TyreForce f0 = tyre_at(i, omega[i]);
+        w.peak_x = f0.sx, w.peak_y = f0.sy, w.fx = f0.fx, w.fy = f0.fy;
         if (corners_[i].front) {
             // The aligning moment: the lateral force at the trail behind the steering axis (docs/PHYSICS.md).
-            w.trail = pneumatic_trail(t, w.deflection, w.slip_ratio, k.vy / k.denom) + corners_[i].axis.trail;
+            w.trail = pneumatic_trail(t, w.deflection, std::hypot(w.peak_x, w.peak_y)) + corners_[i].axis.trail;
             w.aligning = -w.fy * w.trail;
         }
-        V3 f = k.heading * w.fx + k.side * w.fy + up * w.load;
+        V3 f = k.heading * w.fx + k.side * w.fy;
+        lifts_[i] = dot(f, up);
+        f += k.normal * w.load; // (along the ground's normal: along the body's up a car that stands nose down drove itself on)
         const Surface& surf = ground_.surface(k.surface);
         if (surf.damping > 0) f -= k.heading * (k.vx * surf.damping * w.load / std::max(1.0, std::fabs(k.vx)));
         apply(f, k.point);

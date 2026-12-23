@@ -376,7 +376,7 @@ TEST(field_drives_together) {
             way += std::remainder(field.driver(0).along() - last, line->length()), last = field.driver(0).along();
         }
         CHECK(way > line->length());
-        CHECK(least > 1.9); // beside each other
+        CHECK(least > 1.7); // beside each other: no nearer than they are wide
         for (size_t i = 0; i < field.size(); ++i) {
             CHECK(field.put_back(i) == 0);
             ends[run].push_back(field.car(i).state().position);

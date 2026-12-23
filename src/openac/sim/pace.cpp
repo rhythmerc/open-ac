@@ -1,5 +1,7 @@
 #include "openac/sim/pace.h"
 
+#include "openac/sim/car_sim.h"
+
 #include "openac/formats/ac/ac_text.h"
 
 #include <algorithm>
@@ -18,9 +20,14 @@ double lut(const Lut& l, double x) { return ac::lut_at(l, float(x)); }
 double peak(const TyreSpec& t, float d, float exponent, double load) {
     return load <= 0 ? 0 : d * t.fz0 * std::pow(load / std::max(1.0f, t.fz0), double(exponent));
 }
-double camber_factor(const AxleSpec& a) {
+// What a wheel's camber and the speed its tread slides at at its peak leave of its grip: a camber that leans the way the
+// tire pushes adds (the outside wheel of a turn), one that leans the other takes (car_sim.cpp tyre_at).
+double camber_factor(const AxleSpec& a, double helps) {
     const double c = std::fabs(a.static_camber * kPi / 180);
-    return 1 - (c * a.tyre.dcamber0 + c * c * a.tyre.dcamber1);
+    return std::max(0.1, 1 + helps * c * a.tyre.dcamber0 + c * c * a.tyre.dcamber1);
+}
+double sliding_factor(const AxleSpec& a, double v) {
+    return 1 / (1 + a.tyre.speed_sensitivity * v * kPeakSlip * std::tan(std::max(1.0f, a.tyre.friction_limit_angle) * kPi / 180));
 }
 
 } // namespace
@@ -41,23 +48,28 @@ CarLimits::CarLimits(const CarSpec& spec) : spec_(spec) {
     const auto roll = [](const AxleSpec& a) { return (a.spring_rate + 2.0 * a.arb) * a.track * a.track; };
     const double roll_front = roll(spec.front) / std::max(1.0, roll(spec.front) + roll(spec.rear));
     const double drive_front = spec.drive == CarSpec::Drive::Fwd ? 1 : spec.drive == CarSpec::Drive::Rwd ? 0 : std::clamp(double(spec.awd_front_share), 0.0, 1.0);
-    const double camber_f = camber_factor(spec.front), camber_r = camber_factor(spec.rear);
+    // (straight ahead each wheel's thrust leans its way: a little against, a little for)
+    const double straight_f = camber_factor(spec.front, 0), straight_r = camber_factor(spec.rear, 0);
     // (each of an axle's two wheels its share of MAX_TORQUE: car_sim.cpp)
     full_brake_ = 2 * spec.brake_max_torque * (spec.brake_front_share / spec.front.tyre.radius + (1 - spec.brake_front_share) / spec.rear.tyre.radius) / m;
     for (int i = 0; i < kSpeeds; ++i)
         for (int j = 0; j < kPresses; ++j) {
             const double v = i * kSpeedStep, press = (j + 1) * kPressStep;
+            const double slides_f = sliding_factor(spec.front, v), slides_r = sliding_factor(spec.rear, v);
+            const double camber_f = straight_f * slides_f, camber_r = straight_r * slides_r;
             const double front = std::max(0.0, m * press * spec.cg_front - lift_front * v * v);
             const double rear = std::max(0.0, m * press * (1 - spec.cg_front) - lift_rear * v * v);
             // Across: the load moves to the outside wheels with the turn itself, so it is found by going round.
             double a = press;
             for (int k = 0; k < 12; ++k) {
-                const auto axle = [&](const AxleSpec& ax, double load, double share, double camber) {
+                const auto axle = [&](const AxleSpec& ax, double load, double share, double slides) {
                     const double over = std::min(m * a * height * share / std::max(0.5f, ax.track), load / 2);
-                    return (peak(ax.tyre, ax.tyre.dy_ref, ax.tyre.ls_expy, load / 2 + over) + peak(ax.tyre, ax.tyre.dy_ref, ax.tyre.ls_expy, load / 2 - over)) * camber;
+                    const double lean = ax.static_camber < 0 ? 1 : -1; // (its top leaning in: the outside wheel's helps)
+                    return (peak(ax.tyre, ax.tyre.dy_ref, ax.tyre.ls_expy, load / 2 + over) * camber_factor(ax, lean) +
+                            peak(ax.tyre, ax.tyre.dy_ref, ax.tyre.ls_expy, load / 2 - over) * camber_factor(ax, -lean)) * slides;
                 };
-                const double f = axle(spec.front, front, roll_front, camber_f) / (m * spec.cg_front);
-                const double r = axle(spec.rear, rear, 1 - roll_front, camber_r) / (m * (1 - spec.cg_front));
+                const double f = axle(spec.front, front, roll_front, slides_f) / (m * spec.cg_front);
+                const double r = axle(spec.rear, rear, 1 - roll_front, slides_r) / (m * (1 - spec.cg_front));
                 a = 0.5 * (a + std::min(f, r));
             }
             across_[size_t(i)][size_t(j)] = a;
@@ -107,8 +119,8 @@ double CarLimits::drive(double v, double press) const { return look(drive_, v, p
 double CarLimits::drag(double v) const { return drag_ * v * v; }
 
 double CarLimits::rolling(double v) const {
-    const TyreSpec &f = spec_.front.tyre, &r = spec_.rear.tyre;
-    return 2 * (f.rolling_resistance_0 + r.rolling_resistance_0 + (f.rolling_resistance_1 + r.rolling_resistance_1) * v * v) / spec_.mass;
+    const double weight = spec_.mass * kGravity / 2, front = weight * spec_.cg_front, rear = weight - front;
+    return 2 * (rolling_resistance(spec_.front.tyre, front, v) + rolling_resistance(spec_.rear.tyre, rear, v)) / spec_.mass;
 }
 
 double CarLimits::rpm(double v, int gear) const {

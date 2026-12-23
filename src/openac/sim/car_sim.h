@@ -45,6 +45,7 @@ struct WheelState {
     // The slips over those of peak grip: along (+ driving, - braking) and across (the slip angle's sign); their
     // combined size is 1 at the peak of grip.
     double peak_x = 0, peak_y = 0;
+    double camber = 0;          // rad against the ground, + its top leaning out
     double fx = 0, fy = 0;      // N: along its heading, to its left
     double trail = 0;           // m: the front tires', the tire's own (pneumatic) and the steering axis's (mechanical)
     double aligning = 0;        // N m about the steering axis, + turning the wheel left (the front tires)
@@ -78,6 +79,13 @@ struct CarState {
     double car_slide = 0;
     double rpm() const { return engine_omega * 60 / 6.283185307179586; }
 };
+
+// The slip of a tire's peak grip over the tangent of FRICTION_LIMIT_ANGLE, at its reference load, warm and at its ideal
+// pressure (measured in the game: docs/PHYSICS.md "Tires").
+inline constexpr double kPeakSlip = 1.01;
+
+// What rolling costs a tire at a load (N) and speed (m/s): a force against it (N).
+double rolling_resistance(const TyreSpec& t, double load, double v);
 
 class CarSim {
 public:
@@ -122,13 +130,15 @@ public:
     double forward_speed() const;
     // Body to world as a column-major 4x4 with GRAPHICS_OFFSET applied: where the car's model goes.
     std::array<float, 16> model_matrix() const;
-    // The center of gravity's height over the ground when the car rests (each axle's average).
-    double rest_height() const;
+    // The center of gravity's height over the ground when the car rests.
+    double rest_height() const { return rest_.height; }
     // The road wet (each 0..1: light::RainState's wetness and standing water): every surface's friction times the grip
     // its tyres keep there (sim/wet_grip.h). 0, 0: dry.
     void set_wet(double wetness, double water);
     // The share of the friction an axle's tyres (0 the front, 1 the rear) keep on the road as wet as it is set, or a kerb.
     double grip_left(size_t axle, bool kerb = false) const { return (kerb ? wet_kerb_ : wet_grip_)[std::min<size_t>(axle, 1)]; }
+    // Wheel i's tire at a temperature (C) and pressure (psi) of its own, in the place of a warm one at its best.
+    void set_tyre_state(size_t i, double temperature, double pressure);
     // The air's velocity about it, m/s in the world (sim/wind.h Wind::at): its wings meet the car's motion less it. Zero:
     // still air.
     void set_wind(const V3& air) { wind_ = air; }
@@ -141,16 +151,30 @@ private:
         SteeringAxis axis;      // the front's (all 0 at the rear)
         double static_load;     // N
         bool front, left;
+        Kinematics lean;        // its axle's lean by travel
     };
-    // A spring's force at a travel (its preload at travel 0; negative below it, extended), and its damper's at a speed.
-    double pneumatic_trail(const TyreSpec& t, double deflection, double kappa, double tan_alpha) const;
-    double spring_force(const SpringSpec& a, double preload, double travel) const;
+    // The wheel's camber against the ground (rad, + its top leaning out): its axle by its travel and steer, and the body's.
+    double camber(size_t i, const M3& body, const V3& ground_normal) const;
+    // A spring's force at a travel, never less than none, and its damper's at a speed.
+    double pneumatic_trail(const TyreSpec& t, double deflection, double slip) const;
+    double spring_force(const SpringSpec& a, double travel) const;
     double damper_force(const SpringSpec& a, double speed) const;
-    // What holds corner i up at a travel: its spring (preloaded with its static load) and half its axle's heave spring,
-    // at the mean of this travel and the other wheel's last; never less than nothing.
-    double support(size_t i, double travel) const;
-    // Longitudinal and lateral force at slips, the peak forces given.
-    void tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const;
+    // What the tire of corner i carries at a travel, but for the damper and the bar: its hub, its spring, and its axle's
+    // heave spring at the mean of this travel and the other wheel's (last) `other`.
+    double support(size_t i, double travel, double other) const;
+    // What the arms add to it, from the tire's force the step before (Kinematics::out, ahead), and with the body leaning
+    // (rolled, pitched) what that force along the ground does along the body's own up.
+    double carried(size_t i) const;
+    std::array<double, 4> lifts_{}; // N: that force's part along the body's up
+    // The car standing still on level ground: each axle's travel, the center of gravity's height and the nose's pitch (rad, + up).
+    struct Rest {
+        std::array<double, 2> travel{};
+        double height = 0, pitch = 0;
+    };
+    Rest rest_;
+    void find_rest();
+    // Longitudinal and lateral force, the peak forces given, at slips over the peaks'.
+    void tyre_force(const TyreSpec& t, double dx, double dy, double sx, double sy, double& fx, double& fy) const;
     void shift_logic(const Controls& c);
     std::array<double, 4> drive_share() const; // each wheel's share of the drive
     double gear_ratio(int gear) const;         // engine turns to a wheel's, the final drive in it; 0 in neutral
@@ -177,6 +201,8 @@ private:
     Aids aids_;
     AidState abs_, tc_;
     double wetness_ = 0, water_ = 0;
+    std::array<double, 4> tyre_grip_{1, 1, 1, 1}, tyre_peak_{1, 1, 1, 1}, tyre_roll_{1, 1, 1, 1}; // set_tyre_state's: x the
+    // grip, x the peak's slip, x the rolling resistance
     V3 wind_;
     std::array<double, 2> wet_grip_{1, 1}, wet_kerb_{1, 1}; // each axle's (front, rear), on a road and on a kerb
 };

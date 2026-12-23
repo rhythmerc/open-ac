@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&start);
     const double seconds = atof(argv[2]);
-    int header = 0, last = -1;
+    int header = 0, named = 0, last = -1;
     Physics a;
     for (long n = 0;; ++n) {
         QueryPerformanceCounter(&now);
@@ -121,6 +121,11 @@ int main(int argc, char** argv) {
             narrow(sm, st->smVersion, 16), narrow(ver, st->acVersion, 16), narrow(car, st->carModel, 34);
             narrow(track, st->track, 34), narrow(layout, st->trackConfiguration, 34);
             fprintf(f, "# ac %s, page %s\n# car %s\n# track %s %s\n", ver, sm, car, track, layout);
+            FILETIME ft; // (the wall clock at t 0, for the Python app's log beside this one: tools/ac-reference.py)
+            GetSystemTimeAsFileTime(&ft);
+            const double unix_now = (double)(((unsigned long long)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 1e7 - 11644473600.0;
+            QueryPerformanceCounter(&now);
+            fprintf(f, "# epoch %.4f\n", unix_now - (double)(now.QuadPart - start.QuadPart) / (double)freq.QuadPart);
             fprintf(f, "# aids: stability %g, auto clutch %d, auto blip %d, tire rate %g, fuel rate %g, damage %g\n",
                     st->aidStability, st->aidAutoClutch, st->aidAutoBlip, st->aidTireRate, st->aidFuelRate,
                     st->aidMechanicalDamage);
@@ -128,8 +133,8 @@ int main(int argc, char** argv) {
                     st->tyreRadius[2], st->tyreRadius[3]);
             fprintf(f, "t,packet,status,gas,brake,clutch,steer,gear,rpm,speed_kmh,vx,vy,vz,lvx,lvy,lvz,wx,wy,wz,"
                        "gx,gy,gz,heading,pitch,roll,cg_height,ride_f,ride_r,boost,tc,abs,ff,x,y,z");
-            static const char* per[] = {"slip", "load", "omega", "travel", "camber", "core", "press", "cpx", "cpy", "cpz"};
-            for (int k = 0; k < 10; ++k)
+            static const char* per[] = {"slip", "load", "omega", "travel", "camber", "core", "press", "tempi", "tempm", "tempo", "wear", "dirt", "cpx", "cpy", "cpz"};
+            for (int k = 0; k < 15; ++k)
                 for (int w = 0; w < 4; ++w) fprintf(f, ",%s%d", per[k], w);
             fprintf(f, "\n");
             header = 1;
@@ -142,6 +147,12 @@ int main(int argc, char** argv) {
         memcpy(&a, p, sizeof a);
         if (a.packetId != id || p->packetId != id) continue; // (written while copied)
         last = id;
+        if (!named && g->status == 2 && g->tyreCompound[0]) { // (empty until the session runs)
+            char compound[34];
+            narrow(compound, g->tyreCompound, 34);
+            fprintf(f, "# tyres %s\n", compound);
+            named = 1;
+        }
         fprintf(f, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.5f,%d,%d,%.4f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,"
                    "%.4f,%.4f,%.4f,%.6f,%.6f,%.6f,%.5f,%.5f,%.5f,%.4f,%.3f,%.3f,%.4f,%.4f,%.4f,%.4f",
                 t, a.packetId, g->status, a.gas, a.brake, a.clutch, a.steerAngle, a.gear, a.rpms, a.speedKmh,
@@ -150,8 +161,9 @@ int main(int argc, char** argv) {
                 a.heading, a.pitch, a.roll, a.cgHeight, a.rideHeight[0], a.rideHeight[1], a.turboBoost, a.tc, a.abs,
                 a.finalFF, g->carCoordinates[0], g->carCoordinates[1], g->carCoordinates[2]);
         const float* per[] = {a.wheelSlip, a.wheelLoad, a.wheelAngularSpeed, a.suspensionTravel, a.camberRAD,
-                              a.tyreCoreTemperature, a.wheelsPressure};
-        for (int k = 0; k < 7; ++k)
+                              a.tyreCoreTemperature, a.wheelsPressure, a.tyreTempI, a.tyreTempM, a.tyreTempO,
+                              a.tyreWear, a.tyreDirtyLevel};
+        for (int k = 0; k < 12; ++k)
             for (int w = 0; w < 4; ++w) fprintf(f, ",%.5g", per[k][w]);
         for (int c = 0; c < 3; ++c)
             for (int w = 0; w < 4; ++w) fprintf(f, ",%.4f", a.tyreContactPoint[w][c]);

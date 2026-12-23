@@ -400,7 +400,8 @@ TEST(sim_heave_spring_holds_an_axle) {
     const size_t at = s.find(front);
     CHECK(at != std::string::npos);
     s.replace(at, front.size(), "SPRING_RATE=0\nBUMP_STOP_RATE=80000\nBUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=0\nDAMP_REBOUND=0\n");
-    s += "[HEAVE_FRONT]\nSPRING_RATE=60000\nBUMPSTOP_UP=0.06\nBUMPSTOP_DN=0.06\nDAMP_BUMP=5000\nDAMP_REBOUND=6000\n";
+    s.replace(s.find("0.08502"), 7, "0.04251"); // (the corners' rod presses it; its own does nothing)
+    s += "[HEAVE_FRONT]\nROD_LENGTH=0.3\nSPRING_RATE=60000\nBUMPSTOP_UP=0.06\nBUMPSTOP_DN=0.06\nDAMP_BUMP=5000\nDAMP_REBOUND=6000\n";
     const CarSpec spec = read_car_spec(files, "heave");
     CHECK(spec.front.has_heave && !spec.rear.has_heave && spec.front.heave.spring_rate == 60000 && spec.front.spring_rate == 0);
     CHECK(spec.front.heave.bump_stop_rate == 80000); // the corners' without its own
@@ -604,13 +605,13 @@ TEST(sim_pad_steering_stick_let_go_settles_straight) {
 }
 
 TEST(sim_pad_steering_catches_a_slide) {
-    // Oversteer (the rear tires' grip cut to 0.8): full stick 0.8 s at 100 km/h, then the stick centered for 5 s.
+    // Oversteer (the rear tires' grip cut to 0.7): full stick 0.8 s at 100 km/h, then the stick centered for 5 s.
     // Through the assist the wheels turn into the slide and the car comes back straight; the wheels held straight, it
     // spins. (The self-steer leaves most of a catch to the player: alone it takes some 4 s, the slide reaching ~50
     // degrees; the stick's middle following the front axle's way caught it within 3 s before 2026-12-17.)
     double slip[2] = {}, peak[2] = {};
     for (int assisted = 0; assisted < 2; ++assisted) {
-        CarSim car = pad_car(100, 0.8);
+        CarSim car = pad_car(100, 0.7);
         Controls c;
         c.throttle = 0.5;
         PadSteering pad;
@@ -1022,3 +1023,120 @@ TEST(sim_traction_control_holds_the_slip) {
     CHECK(on_gain > 0.6 * off_gain);
 }
 
+// The laws measured in the game (docs/PHYSICS.md, docs/REFERENCE.md), each on the small car.
+namespace {
+// Double wishbones level at the design height, the tie rod's arm 0.12 m ahead of the wheel's center.
+std::map<std::string, std::string> car_on_wishbones(const std::string& controls, const std::string& front = "") {
+    auto files = small_car_files();
+    std::string& s = files["suspensions.ini"];
+    const std::string strut = "TYPE=STRUT\nSTRUT_CAR=0.1,0.5,-0.05\nWBTYRE_BOTTOM=0.05,-0.1,0\n";
+    const size_t at = s.find(strut);
+    CHECK(at != std::string::npos);
+    s.replace(at, strut.size(),
+              "TYPE=DWB\nWBCAR_TOP_FRONT=0.4,0.12,0.1\nWBCAR_TOP_REAR=0.4,0.12,-0.1\nWBCAR_BOTTOM_FRONT=0.45,-0.12,0.1\n"
+              "WBCAR_BOTTOM_REAR=0.45,-0.12,-0.1\nWBTYRE_TOP=0.1,0.12,0\nWBTYRE_BOTTOM=0.1,-0.12,0\n"
+              "WBCAR_STEER=0.4,0,0.12\nWBTYRE_STEER=0.1,0,0.12\n" + front);
+    std::string& c = files["car.ini"];
+    c.replace(c.find("STEER_RATIO=15\n"), 15, controls);
+    return files;
+}
+} // namespace
+
+TEST(sim_tie_rods_steer) {
+    // 0.0025 m of rack a degree of (wheel / ratio): 30 degrees at full lock is 0.075 m, on an arm of 0.12 m.
+    const CarSpec spec = read_car_spec(car_on_wishbones("STEER_RATIO=15\nLINEAR_STEER_ROD_RATIO=0.0025\n"), "rods");
+    CHECK(std::fabs(spec.steer_rack - 0.075) < 1e-6);
+    const double lock = spec.steer_lock / spec.steer_ratio;
+    std::printf("  full lock: the front wheels at %.1f degrees\n", lock);
+    CHECK(std::fabs(lock - std::asin(0.075 / 0.12) * 180 / 3.14159265358979) < 2);
+    const Kinematics k = suspension_kinematics(spec.front, spec.steer_rack);
+    CHECK(k.tie && std::fabs(k.heading_at(0, 0, true)) < 1e-3);
+    CHECK(k.heading_at(0, 0.03, true) > 0.2 && std::fabs(k.heading_at(0, 0.03, true) + k.heading_at(0, -0.03, false)) < 1e-9);
+    // Right on the wheel turns the car right; a ratio below 0 with the arm behind does too.
+    const FlatGround ground;
+    for (const char* controls : {"STEER_RATIO=15\nLINEAR_STEER_ROD_RATIO=0.0025\n", "STEER_RATIO=-15\nLINEAR_STEER_ROD_RATIO=0.0025\n"}) {
+        CarSim car(read_car_spec(car_on_wishbones(controls), "rods"), ground);
+        car.place({0, 0, 0}, {0, 0, 1}, 1);
+        Controls c;
+        c.throttle = 0.5, c.steer = 0.3;
+        run(car, c, 3);
+        CHECK(car.state().wheels[0].steer < -0.1 && car.state().angular_velocity.y < -0.1);
+    }
+    // TOE_OUT: the rod longer, its arm ahead: the wheels' fronts apart.
+    const CarSpec toed = read_car_spec(car_on_wishbones("STEER_RATIO=15\nLINEAR_STEER_ROD_RATIO=0.0025\n", "TOE_OUT=0.0012\n"), "toe");
+    const double toe = suspension_kinematics(toed.front, toed.steer_rack).heading_at(0, 0, true);
+    CHECK(std::fabs(toe - 0.01) < 5e-4);
+    // Without the rods the ratio alone.
+    CHECK(read_car_spec(small_car_files(), "small").steer_rack == 0);
+}
+
+TEST(sim_rods_set_the_ride_height) {
+    const FlatGround ground;
+    const CarSim level(small_car(), ground);
+    auto files = small_car_files();
+    std::string& s = files["suspensions.ini"];
+    for (const char* rod : {"0.08502", "0.06278"}) {
+        const size_t at = s.find(rod);
+        CHECK(at != std::string::npos);
+        s.replace(at, 7, std::to_string(std::atof(rod) + 0.02).substr(0, 7)); // the springs pressed 2 cm more: the body that much higher
+    }
+    CarSim car(read_car_spec(files, "high"), ground);
+    CHECK(std::fabs(car.rest_height() - level.rest_height() - 0.02) < 1e-4);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 3);
+    CHECK(std::fabs(car.state().position.y - car.rest_height()) < 0.001);
+    for (const WheelState& w : car.state().wheels) CHECK(std::fabs(w.travel + 0.02) < 1e-3);
+}
+
+TEST(sim_tires_carry_what_the_wheels_do) {
+    // Cornering: each tire pressed by all it carries, the anti-roll bar's share with it.
+    const FlatGround ground;
+    CarSim car = pad_car(60);
+    Controls c;
+    c.throttle = 0.3, c.steer = 0.25;
+    run(car, c, 2);
+    const CarState& s = car.state();
+    CHECK(std::fabs(s.wheels[0].load - s.wheels[1].load) > 500);
+    double load = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        CHECK(std::fabs(s.wheels[i].load - 220000 * s.wheels[i].deflection) < 1);
+        load += s.wheels[i].load;
+    }
+    CHECK(std::fabs(load - 1000 * 9.81) < 300);
+}
+
+TEST(sim_tire_state) {
+    // Cold and low: less grip, and the slip of its peak by the grip and the pressure.
+    auto files = small_car_files();
+    std::string& t = files["tyres.ini"];
+    const std::string more = "PRESSURE_IDEAL=30\nPRESSURE_D_GAIN=0.005\nPRESSURE_FLEX_GAIN=0.4\n";
+    for (size_t at = 0; (at = t.find("FALLOFF_SPEED=3\n", at)) != std::string::npos; at += 16 + more.size()) t.insert(at + 16, more);
+    t += "[THERMAL_FRONT_1]\nPERFORMANCE_CURVE=warm.lut\n[THERMAL_REAR_1]\nPERFORMANCE_CURVE=warm.lut\n";
+    files["warm.lut"] = "0|0.8\n80|1\n";
+    const FlatGround ground;
+    const CarSpec spec = read_car_spec(files, "small");
+    CHECK(spec.front.tyre.performance.size() == 2);
+    double slowed[2]{};
+    for (const bool cold : {false, true}) {
+        CarSim car(spec, ground);
+        car.place({0, 0, 0}, {0, 0, 1}, 1);
+        for (size_t i = 0; i < 4; ++i) car.set_tyre_state(i, cold ? 20 : 80, cold ? 25 : 30);
+        Controls c;
+        c.throttle = 1;
+        while (car.forward_speed() < 25) car.step(c);
+        c = {}, c.brake = 1, c.clutch = 1;
+        run(car, c, 0.5); // (locked)
+        const double from = car.forward_speed();
+        run(car, c, 0.5);
+        slowed[cold] = from - car.forward_speed();
+    }
+    std::printf("  locked, 0.5 s: warm %.2f m/s, cold and low %.2f\n", slowed[0], slowed[1]);
+    CHECK(std::fabs(slowed[1] / slowed[0] - 0.85 * 0.975) < 0.03);
+}
+
+TEST(sim_rolling_resistance_by_load) {
+    TyreSpec t;
+    t.rolling_resistance_0 = 12, t.rolling_resistance_1 = 0.001;
+    CHECK(std::fabs(rolling_resistance(t, 3000, 0) - 48) < 1e-6);
+    CHECK(rolling_resistance(t, 3000, 30) > rolling_resistance(t, 3000, 0));
+}

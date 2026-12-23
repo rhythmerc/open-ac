@@ -106,7 +106,7 @@ int reference_replay(const ReferenceOptions& opt) {
     std::fprintf(out, "# open-ac on the inputs of %s\n# car %s\n", opt.trace.c_str(), spec.name.c_str());
     std::fprintf(out, "t,status,gas,brake,clutch,steer,gear,rpm,speed_kmh,vx,vy,vz,lvx,lvy,lvz,wx,wy,wz,gx,gy,gz,heading,"
                       "pitch,roll,cg_height,boost,x,y,z");
-    for (const char* k : {"slip", "load", "omega", "travel", "fx", "fy", "angle", "ratio"})
+    for (const char* k : {"slip", "load", "omega", "travel", "fx", "fy", "angle", "ratio", "camber"})
         for (int w = 0; w < 4; ++w) std::fprintf(out, ",%s%d", k, w);
     std::fprintf(out, "\n");
 
@@ -120,6 +120,13 @@ int reference_replay(const ReferenceOptions& opt) {
         c.steer = trace->at(r, "steer");                        // (the steering wheel's turn over the car's lock)
         c.select_gear = int(std::lround(trace->at(r, "gear"))) - 1; // (the game's: 0 reverse, 1 neutral, 2 first)
         c.clutch = 1 - trace->at(r, "clutch");                  // (the game's: its engagement)
+        // The game's tires as warm as they were: its grip goes by their core for the most part, and by their tread.
+        for (int w = 0; w < 4; ++w) {
+            const auto of = [&](const char* name) { return trace->at(r, (name + std::to_string(w)).c_str()); };
+            if (of("press") <= 0) continue;
+            const double tread = (of("tempi") + of("tempm") + of("tempo")) / 3;
+            car.set_tyre_state(size_t(w), tread > 0 ? 0.75 * of("core") + 0.25 * tread : of("core"), of("press"));
+        }
     };
     inputs(row);
     for (int i = 0; i < int(opt.settle / sim::CarSim::kStep); ++i) car.step(c);
@@ -145,12 +152,12 @@ int reference_replay(const ReferenceOptions& opt) {
                      s.velocity.y, s.velocity.z, lv.x, lv.y, lv.z, lw.x, lw.y, lw.z, la.x, la.y, la.z, std::atan2(fwd.x, fwd.z),
                      std::asin(std::clamp(fwd.y, -1.0, 1.0)), std::asin(std::clamp(left.y, -1.0, 1.0)), s.position.y - ground_y,
                      s.boost, s.position.x, s.position.y, s.position.z);
-        for (int k = 0; k < 8; ++k)
+        for (int k = 0; k < 9; ++k)
             for (int w = 0; w < 4; ++w) {
                 const sim::WheelState& h = s.wheels[size_t(w)];
                 const sim::AxleSpec& axle = w < 2 ? spec.front : spec.rear;
                 const double v[] = {std::hypot(h.peak_x, h.peak_y), h.load, h.omega, h.travel + axle.bumpstop_dn, h.fx, h.fy,
-                                    h.slip_angle, h.slip_ratio};
+                                    h.slip_angle, h.slip_ratio, h.camber};
                 std::fprintf(out, ",%.5g", v[k]);
             }
         std::fprintf(out, "\n");

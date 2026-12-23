@@ -18,37 +18,51 @@ ours and is listed under "Our choices", to be compared with the game through the
   m/12 (h² + l², w² + l², w² + h²) about its X, Y, Z. The frame is the files': +Y up, +Z forward, +X left; the
   origin the center of gravity. The model is drawn at the body's place moved by `GRAPHICS_OFFSET`.
 - **Wheels**: at ± `TRACK`/2, the front axle `WHEELBASE` × (1 - `CG_LOCATION`) ahead of the center of gravity and
-  the rear `WHEELBASE` × `CG_LOCATION` behind. Each wheel's center at rest is |`BASEY`| below the center of
-  gravity: the car stands that high plus the wheel's radius, less the tire's give under its load. That matches the
-  height `GRAPHICS_OFFSET` puts the model at (its origin on the ground) within 2 mm on two stock road cars and 2 cm
-  on a third, with `ROD_LENGTH` (0.06 to 0.18 m on them) left out; with it the cars stand up to 17 cm high.
-  ❓ How `ROD_LENGTH` acts is open (unused), and a stock race car stands 14 cm lower in its model than this gives.
+  the rear `WHEELBASE` × `CG_LOCATION` behind, |`BASEY`| below it at the suspension's design position.
+- **Ride height**: `ROD_LENGTH` is how far the spring is pressed at the design position, so the car rests where its
+  springs, pressed by `ROD_LENGTH` + travel, carry its weight less the hubs'. Each axle's rest travel is solved, and
+  from the two the car's height and pitch. ✔ The game: the rest travels of eight cars without heave springs within 0.6 cm, most within
+  1 mm (the Corvette C7's front −4.1 cm for −4.2, the Lotus 25's rear −1.23 for −1.23).
+  All the install's 178 cars settle within a few millimeters of it.
 - **Suspension**: a ray from the top of the wheel's travel down the body's up axis finds the ground. The wheel has
-  no mass of its own: its travel is where the spring and the tire carry the same load. The spring carries the
-  corner's share of the car's weight at the design position, plus `SPRING_RATE` × travel, plus the progressive
-  rate's ½ k s² in compression, plus `BUMP_STOP_RATE` past `BUMPSTOP_UP`. The wheel hangs no lower than
-  `BUMPSTOP_DN`. The damper's force goes by the travel's speed (the slow rate up to the threshold, the fast one past
-  it). The anti-roll bar adds its stiffness × the travel's difference across the axle to the more compressed side
-  and takes it from the other. The load on the tire is the tire's deflection × `RATE` plus the damper and the bar.
+  weight (`HUB_MASS`), no inertia of its own: its travel is where the tire's deflection × `RATE` carries all the wheel
+  does, found at once: the hub's weight; the spring's (`SPRING_RATE` + `PROGRESSIVE_SPRING_RATE` × x) × x, x =
+  `ROD_LENGTH` + travel, never less than none, plus `BUMP_STOP_RATE` past `BUMPSTOP_UP`; the anti-roll bar's stiffness
+  × the travel's difference across the axle; the damper's at the speed that travel takes (the slow rate up to the
+  threshold, the fast one past it); and what the arms carry (below). The wheel hangs no lower than `BUMPSTOP_DN`.
   A tire on the ground the step before rolls onto a surface up to ¾ of its radius above its bottom (a kerb); higher
   (a rail's top, a wall's) it meets side-on, and the ray goes on to the surface below. A tire in the air lands on
   whatever is under it. (open-ac's: with the ray alone, a wheel running beside a guardrail stood on the rail's top,
   its spring at the bump stop, and threw the car up at 8 m/s.)
+- **What the arms carry**: the hardpoints (`WBCAR_*`, `WBTYRE_*`, `STRUT_CAR`) are solved at 25 travels
+  (`suspension_kinematics`). The place under the wheel moves sideways and ahead as the wheel rises, so the tire's force
+  along the ground pushes the wheel up or down by that slope: the roll centers, anti-dive and anti-squat. With the body
+  leaning, the part of that force along the body's own up adds to it.
+  ✔ The game round the pad at 1 to 1.4 g: the load moved across each axle within 7% on the Tatuus, 9% on the M3 GT2
+  and 11% on the MX-5; the roll 0.68 degrees for 0.64, 0.96 for 0.98, 3.2 for 2.7.
+- **Camber**: the axle's lean by the same solution, turned about the steering axis, and the body's; an axle beam's by
+  its two wheels' travels.
 - **Heave springs** (`[HEAVE_FRONT]`, `[HEAVE_REAR]`; 9 of the install's 178 cars, the prototypes, the Formula 1
   cars and the Tatuus, whose front corners have no spring or damper of their own): a third spring between the
-  axle's two wheels, on their mean travel; half its force goes to each wheel. Its keys are the corners' (its
-  `BUMP_STOP_RATE` the corners' when it has none). Its damper goes by the wheels' mean travel speed, half at each.
-  (open-ac's model: the spring compresses by the mean of the two travels, as a spring between two rockers does.)
-- **Tires**: the peak force is `D_REF` × `FZ0` × (load / `FZ0`)^`LS_EXP`, the same for each direction with its own
-  numbers, times the camber factor (`DCAMBER_*`, of the static camber) and the surface's `FRICTION`. The slip ratio
-  and the slip angle's tangent are each divided by their peak (the peak slip ratio is ours; the peak angle is
-  `FRICTION_LIMIT_ANGLE`) and combined into one slip s: the force is 2s / (1 + s²) of the peak up to s = 1, then
-  falls toward `FALLOFF_LEVEL`, faster with `FALLOFF_SPEED`, split between the directions in the slips' proportion.
-  Slip speeds are measured against the wheel's speed over the ground, never less than a floor.
+  axle's two wheels, on their mean travel plus the corners' `ROD_LENGTH` (its own does nothing), its force at each wheel. Its keys are the corners' (its `BUMP_STOP_RATE` the corners' when it has none). Its damper goes by the
+  wheels' mean travel speed.
+- **Tires**: all of it measured in the game (docs/REFERENCE.md "Tires").
+  - **Grip**: `D_REF` × `FZ0` × (load / `FZ0`)^`LS_EXP`, each direction with its own numbers, × the surface's
+    `FRICTION`, × 1 ± c `DCAMBER_0` + c² `DCAMBER_1` (c the camber's size in radians: + where the wheel leans the way it
+    pushes, as a turn's outside wheel with its top in, − where it leans the other), / (1 + `SPEED_SENSITIVITY` × the
+    speed the tread slides at).
+  - **Slips**: over the speed the tread runs at (never less than a floor): along, (ωr − v) / ωr, and across, the
+    sideways speed / ωr, plus the camber's thrust, `CAMBER_GAIN` × sin(camber). The peak of grip is at a slip of
+    1.01 × tan(`FRICTION_LIMIT_ANGLE`) × (1 + `FLEX_GAIN` × (load / `FZ0` − 1)), the same along and across.
+  - **Force**: with s the two together over the peak's, 1 − (1 − s)³ of the grip up to s = 1 (a brush's), past it
+    falling as 1 / s toward `FALLOFF_LEVEL`; split between the directions in the slips' proportion.
+  - **Heat and pressure**: a drive's tires are warm and at their ideal pressure (`CarSim::set_tyre_state` gives others,
+    as the reference harness does): the grip × `PERFORMANCE_CURVE` × (1 − `PRESSURE_D_GAIN` × the psi off
+    `PRESSURE_IDEAL`), the peak's slip × both and × 1 + `PRESSURE_FLEX_GAIN` × (ideal / pressure − 1).
 - **Wheel spin**: each wheel's spin is updated implicitly in its tire's longitudinal force, so stiff tires stay
   stable at the step. Brakes (each front wheel `MAX_TORQUE` × `FRONT_SHARE` at the full pedal, each rear `MAX_TORQUE`
-  × (1 − `FRONT_SHARE`); the handbrake on the rear) and rolling resistance (`ROLLING_RESISTANCE_0` + `_1` × speed²)
-  slow a wheel toward a stop and never past it.
+  × (1 − `FRONT_SHARE`); the handbrake on the rear) and rolling resistance ((`ROLLING_RESISTANCE_0` + `_1` × speed²) × (1 + the
+  load in kN)) slow a wheel toward a stop and never past it.
   - ✔ The brakes' split per wheel is the game's (docs/REFERENCE.md: the Abarth 500's decelerations at a quarter, half
     and three quarters of the pedal within 7%).
 - **Mass**: `TOTALMASS` and the fuel at 0.74 kg a litre (`[FUEL] FUEL`) in the tank (`[FUELTANK] POSITION`): the
@@ -61,7 +75,8 @@ ours and is listed under "Our choices", to be compared with the game through the
   game's steps (1/333.33 s: what is left of the gap after one of them; ours are shorter and scaled to it).
 - **Drivetrain**: the engine, the four wheels and what joins them are solved together each step (implicitly): the
   clutch (engine to the driven wheels through the gear and `FINAL`) and each differential are couplings that hold
-  while they can and slip past a torque, passing that torque. The clutch slips past `MAX_TORQUE` × engagement. A
+  while they can and slip past a torque, passing that torque. The clutch slips past `MAX_TORQUE` ×
+  engagement^1.5 (✔ docs/REFERENCE.md). A
   differential holds its two sides together up to `PRELOAD` + `POWER` (`COAST` when the drive is braking) × the
   torque coming into it, the clutch's last step through the gear and the front or rear share; past that the sides
   turn apart with that torque between them (0 locking: open, an equal share to each side). `[DIFFERENTIAL]` is the
@@ -90,8 +105,8 @@ ours and is listed under "Our choices", to be compared with the game through the
   - ✔ The game: the same choices (its assists.ini's ABS and TRACTION_CONTROL 0, 1, 2), the brake let go and pressed
     whole in a cycle at the rate, the throttle shut and given back whole (docs/REFERENCE.md). The Corvette C7 at full
     throttle round the pad from 60 km/h: without traction control it spins in both; with it, both hold the same yaw
-    (0.42..0.55 rad/s) and speed. The depth of the cycle is our tire's: it peaks at a greater slip than the game's, so
-    some wheels the game's ABS works on stay under the limit in ours.
+    (0.42..0.55 rad/s) and speed. (The cycle's depth not checked again since the tires
+    were measured.)
 - **Held at rest**: with its level speed under 0.1 m/s and the engine not driving the wheels (no gear, the clutch out,
   or the throttle under 0.05), the car is held: each step its level speed and its turn about the vertical shrink with
   a time constant of 4 ms, by a force at most its weight. On a slope it creeps downhill at the slope's pull × 4 ms
@@ -102,8 +117,12 @@ ours and is listed under "Our choices", to be compared with the game through the
     on 30% 11 mm/s, the same whether just placed or stopped after driving up in first; at the Nürburgring GP's start
     (0.6%) it stays within 0.1 mm/s. Full throttle in neutral leaves it held; the brake pressed (before the session
     starts) creeps a little less (6 and 9 mm/s).
-- **Steering**: the front wheels turn by the input × `STEER_LOCK` / |`STEER_RATIO`| (a stick's or the keys' input through
-  the assist, docs/DRIVING.md; a negative ratio turns them by its size, as the game does: formats "Physics keys").
+- **Steering**: the rack moves `LINEAR_STEER_ROD_RATIO` × the steering wheel's degrees / `STEER_RATIO` (m), and each front
+  wheel turns by its tie rod (`WBCAR_STEER` to `WBTYRE_STEER`, `TOE_OUT` longer) about its steering axis: the two wheels'
+  own angles, the toe and the bump steer, the rear's too. `STEER_RATIO` alone is not the ratio the wheels turn by: they
+  turn 0.84 to 1.6 times as far (the M3 GT2 1.34, ✔ the game 1.32..1.34; the MX-5 1.01..1.07; the drift cars to some
+  57 degrees), and `CarSpec::steer_ratio` becomes the rods' own. Without the rods, the input × `STEER_LOCK` /
+  |`STEER_RATIO`|. (A stick's or the keys' input through the assist, docs/DRIVING.md.)
 - **Steering's force** (felt, not acting on the car: docs/FEEL.md): each front tire's lateral force at its trail
   behind the steering axis, through `STEER_RATIO`, is the torque at the steering wheel. The trail is the tire's own
   and the axis's. The tire's (pneumatic) from the brush model of a tire: a third of the contact patch's half length
@@ -163,7 +182,7 @@ The Enhanced weather's (docs/LIGHTING.md "The Enhanced weather"); the game's own
 
 ## Our choices
 
-Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0.12; a held clutch's coupling
+Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; a held clutch's coupling
 2000 N m s; a shift 0.12 s; the body's contacts 400 N/m and 40 N s/m per kg, friction 0.5; walls' friction 0.3.
 
 ## Not yet
@@ -171,7 +190,6 @@ Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0
 The steering's force from the longitudinal forces (the scrub radius) and the load (the axis's inclination and
 caster), and at a standstill; the axis's geometry as the wheel turns and moves. The differentials' locking (`POWER`,
 `COAST`, `PRELOAD`) checked against more cars, the centre's of four-wheel drive; the electronic differential lock
-(`[EDL]`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
-motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
-height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the shifts' times (`CHANGE_UP_TIME`); the tire's longitudinal peak slip and the ABS
-cycle's depth with it; fuel use; damage.
+(`[EDL]`); `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `FALLOFF_SPEED`; tires that heat, cool and wear in a drive; the wings'
+height tables and angle changes; `PACKER_RANGE`; the hubs' inertia; the shifts' times (`CHANGE_UP_TIME`); the depth of the ABS
+cycle checked again with these tires; fuel use; damage.

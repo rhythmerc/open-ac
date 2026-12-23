@@ -386,6 +386,68 @@ def test_spin(run):
     run.hold(1)
 
 
+def go_to(run, x, z, kmh=40, near=20, seconds=40):
+    """Driven to a place on the pad at a gentle speed, in second gear."""
+    speed = run.speed_hold(kmh)
+    def each(r):
+        # (heading from the velocity; the world frame's +X is left of +Z)
+        want, way = math.atan2(x - r["x"], z - r["z"]), math.atan2(r["vx"], r["vz"])
+        off = (want - way + math.pi) % (2 * math.pi) - math.pi if r["speed_kmh"] > 5 else 0
+        run.steer_deg(max(-300, min(300, -math.degrees(off) * 6)))
+        speed(r)
+    run.hold(seconds, each=each, until=lambda r: math.hypot(x - r["x"], z - r["z"]) < near)
+
+
+def test_corner(run):
+    """On the pad: at 70, 100 and 40 km/h held, the steering wheel turned right at 30 degrees a second to 330 (past the
+    front tires' peak of grip): the tires' side force by slip angle, load, camber and speed."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.95
+    def sweep(kmh, gear):
+        run.steer_deg(0)
+        run.gear(2)
+        run.pad.set(gas=1)
+        run.hold(15, each=run.shifting(limit, top=gear), until=lambda r: r["speed_kmh"] >= kmh)
+        run.gear(gear)
+        speed, begin = run.speed_hold(kmh), time.time()
+        def each(r):
+            run.steer_deg(30 * (time.time() - begin))
+            speed(r)
+        run.hold(11, each=each)
+        run.pad.set(gas=0)
+        run.steer_deg(0)
+        run.hold(1)
+        run.gear(3)
+    run.hold(0.5)
+    sweep(70, 3)
+    for x, z in ((-340, 640), (-340, 700)):
+        go_to(run, x, z)
+    sweep(100, 4)
+    for x, z in ((-500, 700), (-500, 760)):
+        go_to(run, x, z)
+    sweep(40, 3)
+    run.pad.set(gas=0, brake=0.4)
+    run.hold(10, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
+def test_brakeramp(run):
+    """On the straight: up to 120 km/h, neutral, the brake pressed evenly from none to full over 5 s; the same again from
+    70 km/h, then from 60 km/h the brake full at once: the tires' force along the car by slip ratio, up to and past the
+    wheels' locking."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.95
+    for kmh, press in ((120, 5), (70, 5), (60, 0.05)):
+        run.gear(2)
+        run.pad.set(gas=1)
+        run.hold(30, each=run.shifting(limit, top=5), until=lambda r: r["speed_kmh"] >= kmh)
+        run.pad.set(gas=0)
+        run.gear(1)
+        begin = time.time()
+        run.hold(8, each=lambda r: run.pad.set(brake=(time.time() - begin) / press), until=lambda r: r["speed_kmh"] < 0.5)
+        run.pad.set(brake=0)
+        run.hold(1)
+
+
 def test_throttle(run):
     """On the straight: first gear to 20 km/h, then second, and the gas held at 0.05, 0.1, 0.15, 0.2, 0.3, 0.5 and 0.7
     for 2 s each (up a gear past 85% of the rev limit), then shut and the brake at half to a stop: the pedal's map and
@@ -411,10 +473,33 @@ TESTS = {  # name: (layout, test, the H-pattern shifter)
     "rolldown": ("straight", test_rolldown, True),
     "brake": ("straight", test_brake, False),
     "launch": ("straight", test_launch, False),
+    "corner": ("pad", test_corner, False), "brakeramp": ("straight", test_brakeramp, False),
     "spin": ("pad", test_spin, False), "circle": ("pad", test_circle, False)}
 
 
 # ---- the game
+
+# The tires as the game's own Python apps are told of them (apps/python/system/acsys.py's CS), a row a frame beside the
+# shared memory's, in the camera app of ac-sweep: tyres.csv, its `time` the wall clock (ac.csv's "# epoch" its t 0).
+TYRE_STATES = ("SlipAngle", "SlipRatio", "NdSlip", "TyreSlip", "DY", "Load", "Mz", "CamberDeg", "WheelAngularSpeed",
+               "CurrentTyresCoreTemp", "DynamicPressure", "TyreLoadedRadius", "TyreRadius")
+TYRE_LOG = r'''
+import time
+STATES = %r
+log = open("apps/python/openac_cam/tyres.csv", "w")
+log.write(",".join(["time", "speed", "steer", "yaw", "ax", "ay", "az", "lvx", "lvy", "lvz"] + [s + str(w) for s in STATES for w in range(4)]) + "\n")
+count = [0]
+def each(dt):
+    get = lambda s: ac.getCarState(0, getattr(acsys.CS, s))
+    row = [time.time(), get("SpeedKMH"), get("Steer"), get("LocalAngularVelocity")[1]] + list(get("AccG")) + list(get("LocalVelocity"))
+    for s in STATES:
+        v = get(s)
+        row += list(v) if hasattr(v, "__len__") else [v, 0, 0, 0]
+    log.write(",".join("%%.6g" %% v if i else "%%.4f" %% v for i, v in enumerate(row)) + "\n")
+    count[0] += 1
+    if count[0] %% 30 == 0:
+        log.flush()
+''' % (TYRE_STATES,)
 
 
 def run_ac(a, folder):
@@ -492,6 +577,7 @@ def run_ac(a, folder):
             tel.wait("the pad", lambda r: abs(r["brake"] - 0.2) < 0.02, 3)
             pad.set(brake=0)
             time.sleep(3.0)  # (the car settled on its wheels, the engine at idle)
+            g.run(TYRE_LOG)
             start = tel.poll()["t"]
             if os.environ.get("ACREF_WATCH"):  # (debugging: when AC says its input was lost, on the telemetry's clock)
                 import threading
@@ -506,6 +592,8 @@ def run_ac(a, folder):
                 threading.Thread(target=watch, daemon=True).start()
             test(Run(pad, tel))
             end = tel.poll()["t"]
+            time.sleep(0.6)  # (the app's last rows written)
+            shutil.copy2(os.path.join(sweep.APP, "tyres.csv"), os.path.join(folder, "tyres.csv"))
         json.dump({"car": a.car, "track": TRACK, "layout": layout, "test": a.test, "start": start, "end": end,
                    "abs": a.abs, "tc": a.tc},
                   open(os.path.join(folder, "meta.json"), "w"), indent=1)
@@ -551,6 +639,7 @@ CHANNELS = [  # (column, label, scale): what each trace says, in both files' uni
     ("clutch", "clutch", 1), ("boost", "boost", 1),
     ("wy", "yaw rate rad/s", 1), ("gx", "lateral g", 1), ("gz", "longitudinal g", 1),
     ("omega2", "LR wheel rad/s", 1), ("omega3", "RR wheel rad/s", 1), ("omega0", "LF wheel rad/s", 1),
+    ("camber0", "LF camber rad", 1), ("camber2", "LR camber rad", 1),
     ("load0", "LF load N", 1), ("load2", "LR load N", 1), ("travel0", "LF travel m", 1), ("travel2", "LR travel m", 1),
 ]
 

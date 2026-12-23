@@ -28,15 +28,21 @@ struct TyreSpec {
     float friction_limit_angle = 8;     // degrees: the slip angle of peak grip
     float falloff_level = 0.85f, falloff_speed = 4;
     float cx_mult = 1;
+    float flex_gain = 0;                // the peak's slips' growth with load, a share per FZ0 past the first
     float camber_gain = 0.1f, dcamber0 = 1, dcamber1 = -10;
     float rolling_resistance_0 = 10, rolling_resistance_1 = 0.001f, rolling_resistance_slip = 4000;
     float relaxation_length = 0.07f;
-    float speed_sensitivity = 0;
+    float speed_sensitivity = 0;        // the grip lost by the tread's sliding: over 1 + this x its speed (m/s)
+    // The grip and the slip of its peak by the tire's pressure (psi) and temperature (C): used where its state is known
+    // (CarSim::set_tyre_state), as the reference harness's; a drive's are taken warm, at their best.
+    float pressure_ideal = 0, pressure_d_gain = 0, pressure_flex_gain = 0, pressure_rr_gain = 0;
+    Lut performance;                    // temperature -> grip (THERMAL_*'s PERFORMANCE_CURVE)
 };
 
 // A spring and its damper: a corner's (at its wheel), or an axle's heave spring (on its wheels' mean travel).
 struct SpringSpec {
     float spring_rate = 50000, progressive_rate = 0; // N/m; its growth N/m per m
+    float rod_length = 0;   // m: how far the spring is pressed at the design position (ROD_LENGTH)
     float bump_stop_rate = 50000, bumpstop_up = 0.08f, bumpstop_dn = 0.1f, packer_range = 0.1f;
     float damp_bump = 3000, damp_rebound = 4000;     // N s/m
     float damp_fast_bump = 3000, damp_fast_bump_threshold = 0.1f;
@@ -46,14 +52,13 @@ struct SpringSpec {
 struct AxleSpec : SpringSpec { // its corners' springs (wheel rates)
     float track = 1.5f;     // m
     float basey = -0.25f;   // m: the wheel's center below the center of gravity, at rest
-    float rod_length = 0;   // m: raises the body (unused: see docs/PHYSICS.md)
     float hub_mass = 40;    // kg per corner
     // suspensions.ini [HEAVE_FRONT] / [HEAVE_REAR]: a third spring and damper between the axle's two wheels, on their
-    // mean travel, half its force at each.
+    // mean travel, its force at each.
     bool has_heave = false;
     SpringSpec heave;
     float static_camber = 0; // degrees
-    float toe_out = 0;
+    float toe_out = 0;       // m: the tie rod longer than its hardpoints put it
     float arb = 0;           // N/m
     std::string type;        // DWB, STRUT, AXLE, ML
     // The steering axis: its upper and lower points from the wheel's center (m: x inboard, y up, z forward): the
@@ -61,6 +66,14 @@ struct AxleSpec : SpringSpec { // its corners' springs (wheel rates)
     // (WBTYRE_BOTTOM). Absent (has_axis false) for the other types or without the keys.
     bool has_axis = false;
     std::array<float, 3> axis_top{}, axis_bottom{};
+    // The chassis's ends of the lower and the upper wishbone (WBCAR_BOTTOM_*, WBCAR_TOP_*), front and rear, in the same
+    // frame. A strut's upper ones are unused.
+    bool has_arms = false;
+    std::array<float, 3> arm_bottom_front{}, arm_bottom_rear{}, arm_top_front{}, arm_top_rear{};
+    // The tie rod's ends: on the wheel's carrier (WBTYRE_STEER, in the axis's frame) and on the rack or the chassis
+    // (WBCAR_STEER).
+    bool has_tie = false;
+    std::array<float, 3> tie_wheel{}, tie_car{};
     TyreSpec tyre;
 };
 
@@ -71,6 +84,30 @@ struct SteeringAxis {
     double caster = 0, kingpin = 0, trail = 0, scrub = 0;
 };
 SteeringAxis steering_axis(const AxleSpec& a, double radius);
+
+// How a left wheel's axle leans as its suspension moves, worked out from the hardpoints (docs/PHYSICS.md "Camber"): at
+// `kPoints` travels evenly from the lower stop to the upper, the wheel's axle (a unit vector along its left, body frame,
+// pointing straight ahead) and the axis it steers about. A right wheel's is its mirror. An axle beam's leans by the
+// difference of its two wheels' travels instead (`beam`).
+struct Kinematics {
+    static constexpr int kPoints = 25;
+    double from = 0, step = 0.01;
+    std::array<std::array<double, 3>, kPoints> axle{}, steering{};
+    // How the place under the wheel moves out (+ a left wheel's left) and ahead for each meter of travel: with the hub's
+    // carrier, as the side force and the brakes push on it, and the wheel's center alone, as the drive does. By these the
+    // arms carry a share of the tire's force past the spring (roll centers, anti-dive and anti-squat).
+    std::array<double, kPoints> out{}, ahead{}, ahead_driven{};
+    bool beam = false;
+    // The way a left wheel heads (rad, + left) at each travel with the rack at kRacks places evenly from -rack to rack
+    // (m, + to the car's left), by its tie rod: the steering, its toe and its bump steer. A right wheel's is the mirror
+    // of a left one's with the rack the other way. Without a tie rod (`tie` false) none.
+    static constexpr int kRacks = 17;
+    bool tie = false;
+    double rack = 0;
+    std::array<std::array<double, kRacks>, kPoints> heading{};
+    double heading_at(double travel, double rack_at, bool left) const;
+};
+Kinematics suspension_kinematics(const AxleSpec& a, double rack = 0); // (`rack`: the most the rack moves each way, m)
 
 struct TurboSpec {
     float max_boost = 0, wastegate = 0, reference_rpm = 3000, lag_up = 0.99f, lag_down = 0.99f, gamma = 1;
@@ -139,7 +176,8 @@ struct CarSpec {
     // Brakes.
     float brake_max_torque = 2000, brake_front_share = 0.65f, handbrake_torque = 0;
     // Steering.
-    float steer_lock = 400, steer_ratio = 15; // degrees of the steering wheel, center to full; over the front wheels'
+    float steer_lock = 400, steer_ratio = 15; // degrees of the steering wheel, center to full; over the front wheels' mean
+    float steer_rack = 0; // m the rack goes to the car's left as the wheel turns to full left; 0: by the ratio alone
     std::vector<WingSpec> wings;
     std::vector<std::string> notes;
 };

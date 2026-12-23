@@ -227,9 +227,9 @@ void Driver::decide(const CarSim& car) {
         if (pace_.grip < 1) most *= car.grip_left(0) + (car.grip_left(0, true) - car.grip_left(0)) * here.kerb; // (as wet as the road is now)
         const double share = std::clamp(force / std::max(most, 1.0), -kMostSlip, kMostSlip);
         if (astray * bend < 0) over = std::clamp(std::fabs(force) / std::max(most, 1.0) - kMostSlip, 0.0, 0.5) * 2 * std::clamp((std::fabs(astray) - 0.3) / 0.7, 0.0, 1.0);
-        const double slip = std::fabs(share) > 1e-4 ? (1 - std::sqrt(1 - share * share)) / share : 0.5 * share; // of the peak's (tyre_force)
+        const double slip = std::copysign(1 - std::cbrt(1 - std::fabs(share)), share); // of the peak's (tyre_force)
         const double moves = std::atan2(vy + front_to * turning, std::max(vx, 3.0));
-        want_steer = moves * std::min(1.0, v / 3) + std::atan(slip * std::tan(rad(std::max(1.0f, t.friction_limit_angle))));
+        want_steer = moves * std::min(1.0, v / 3) + std::atan(slip * kPeakSlip * std::tan(rad(std::max(1.0f, t.friction_limit_angle))));
         if (v < 6) { // slow: the wheels' own geometry
             const double k = std::clamp((v - 2) / 4, 0.0, 1.0);
             want_steer = want_steer * k + std::atan(bend * spec.wheelbase) * (1 - k);

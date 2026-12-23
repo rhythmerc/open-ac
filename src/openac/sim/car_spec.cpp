@@ -1,4 +1,5 @@
 #include "openac/sim/car_spec.h"
+#include "openac/sim/math.h"
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/ac_text.h"
@@ -13,6 +14,8 @@
 namespace openac::sim {
 
 namespace {
+
+constexpr double kPi = 3.14159265358979323846;
 
 std::string base_name(std::string p) {
     while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) p.pop_back();
@@ -71,6 +74,11 @@ void read_tyre(const Reader& r, const std::string& section, TyreSpec& t) {
     r.opt(section, "FALLOFF_LEVEL", t.falloff_level);
     r.opt(section, "FALLOFF_SPEED", t.falloff_speed);
     r.opt(section, "CX_MULT", t.cx_mult);
+    r.opt(section, "FLEX_GAIN", t.flex_gain);
+    r.opt(section, "PRESSURE_IDEAL", t.pressure_ideal);
+    r.opt(section, "PRESSURE_D_GAIN", t.pressure_d_gain);
+    r.opt(section, "PRESSURE_FLEX_GAIN", t.pressure_flex_gain);
+    r.opt(section, "PRESSURE_RR_GAIN", t.pressure_rr_gain);
     r.opt(section, "CAMBER_GAIN", t.camber_gain);
     r.opt(section, "DCAMBER_0", t.dcamber0);
     r.opt(section, "DCAMBER_1", t.dcamber1);
@@ -84,6 +92,7 @@ void read_tyre(const Reader& r, const std::string& section, TyreSpec& t) {
 void read_spring(const Reader& r, const std::string& section, SpringSpec& a) {
     r.get(section, "SPRING_RATE", a.spring_rate);
     r.opt(section, "PROGRESSIVE_SPRING_RATE", a.progressive_rate);
+    r.opt(section, "ROD_LENGTH", a.rod_length);
     r.opt(section, "BUMP_STOP_RATE", a.bump_stop_rate);
     r.opt(section, "BUMPSTOP_UP", a.bumpstop_up);
     r.opt(section, "BUMPSTOP_DN", a.bumpstop_dn);
@@ -101,7 +110,6 @@ void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
     a.type = r.ini.get(section, "TYPE").value_or("");
     r.get(section, "TRACK", a.track);
     r.get(section, "BASEY", a.basey);
-    r.opt(section, "ROD_LENGTH", a.rod_length);
     r.opt(section, "HUB_MASS", a.hub_mass);
     read_spring(r, section, a);
     // The heave spring: its own keys, its bump stop's rate the corners' without one.
@@ -110,6 +118,7 @@ void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
     if (a.has_heave) {
         a.heave.bump_stop_rate = a.bump_stop_rate;
         read_spring(r, heave, a.heave);
+        a.heave.rod_length = a.rod_length; // (its own does nothing in the game: docs/REFERENCE.md)
     }
     r.opt(section, "STATIC_CAMBER", a.static_camber);
     r.opt(section, "TOE_OUT", a.toe_out);
@@ -117,6 +126,16 @@ void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
     const auto bottom = r.ini.vec3(section, "WBTYRE_BOTTOM");
     a.has_axis = (a.type == "DWB" || a.type == "STRUT") && top && bottom && (*top)[1] > (*bottom)[1];
     if (a.has_axis) a.axis_top = *top, a.axis_bottom = *bottom;
+    const auto bf = r.ini.vec3(section, "WBCAR_BOTTOM_FRONT"), br = r.ini.vec3(section, "WBCAR_BOTTOM_REAR");
+    const auto tf = r.ini.vec3(section, "WBCAR_TOP_FRONT"), tr = r.ini.vec3(section, "WBCAR_TOP_REAR");
+    const auto tie_wheel = r.ini.vec3(section, "WBTYRE_STEER"), tie_car = r.ini.vec3(section, "WBCAR_STEER");
+    a.has_tie = a.has_axis && tie_wheel && tie_car;
+    if (a.has_tie) a.tie_wheel = *tie_wheel, a.tie_car = *tie_car;
+    a.has_arms = a.has_axis && bf && br && (a.type == "STRUT" || (tf && tr));
+    if (a.has_arms) {
+        a.arm_bottom_front = *bf, a.arm_bottom_rear = *br;
+        if (tf && tr) a.arm_top_front = *tf, a.arm_top_rear = *tr;
+    }
 }
 
 } // namespace
@@ -133,6 +152,123 @@ SteeringAxis steering_axis(const AxleSpec& a, double radius) {
     out.trail = a.axis_bottom[2] + down * dz / dy;
     out.scrub = a.axis_bottom[0] + down * dx / dy;
     return out;
+}
+
+double Kinematics::heading_at(double travel, double rack_at, bool left) const {
+    const double sign = left ? 1 : -1;
+    const double x = std::clamp((travel - from) / step, 0.0, kPoints - 1.001);
+    const double y = rack > 0 ? std::clamp((sign * rack_at / rack + 1) * 0.5 * (kRacks - 1), 0.0, kRacks - 1.001) : (kRacks - 1) / 2.0;
+    const size_t i = size_t(x), j = size_t(y);
+    const double s = x - double(i), u = y - double(j);
+    const auto across = [&](size_t n) { return heading[n][j] * (1 - u) + heading[n][j + 1] * u; };
+    return sign * (across(i) * (1 - s) + across(i + 1) * s);
+}
+
+Kinematics suspension_kinematics(const AxleSpec& a, double rack) {
+    Kinematics k;
+    k.from = -a.bumpstop_dn, k.step = std::max(1e-4, double(a.bumpstop_up + a.bumpstop_dn) / (Kinematics::kPoints - 1));
+    k.beam = a.type == "AXLE";
+    // (the hardpoints' x is inboard: a left wheel's axle points to -x there, + in the body's frame)
+    const double camber = a.static_camber * kPi / 180;
+    // (negative camber: the wheel's top leans in, its axle's outer end up)
+    const V3 axle0{-std::cos(camber), -std::sin(camber), 0};
+    const auto v = [](const std::array<float, 3>& p) { return V3{p[0], p[1], p[2]}; };
+    const V3 top = v(a.axis_top), bottom = v(a.axis_bottom);
+    const V3 up0 = a.has_axis ? normalize(top - bottom) : V3{0, 1, 0};
+    // An arm's outer end turned about the line through its two chassis ends.
+    const auto turned = [](const V3& p, const V3& front, const V3& rear, double by) {
+        return rear + Quat::axis_angle(front - rear, by).matrix() * (p - rear);
+    };
+    const bool strut = a.type == "STRUT";
+    const double link = length(top - bottom);
+    const V3 bf = v(a.arm_bottom_front), br = v(a.arm_bottom_rear), tf = v(a.arm_top_front), tr = v(a.arm_top_rear);
+    const auto between = [](const V3& from, const V3& to) { // the turn that takes one direction to another
+        const V3 axis = cross(from, to);
+        const double s = length(axis);
+        return s > 1e-9 ? Quat::axis_angle(axis / s, std::asin(std::min(1.0, s))).matrix() : Quat{}.matrix();
+    };
+    // Both arms' turns (rad), followed from the design position out to each stop (so always the linkage's own pose, never
+    // its mirror one): the wheel's center risen by the travel, and the upright keeping its length (a strut's top stays).
+    struct Pose {
+        double low = 0, high = 0;
+    };
+    const auto errors = [&](const Pose& p, double travel, V3& up) {
+        const V3 low = turned(bottom, bf, br, p.low), high = strut ? top : turned(top, tf, tr, p.high);
+        up = normalize(high - low);
+        return std::array<double, 2>{(low - between(up0, up) * bottom).y - travel, strut ? p.high : length(high - low) - link};
+    };
+    const auto solve = [&](Pose& p, double travel, V3& up) {
+        constexpr double kNudge = 1e-5;
+        for (int n = 0; n < 12; ++n) {
+            const auto e = errors(p, travel, up);
+            if (std::fabs(e[0]) + std::fabs(e[1]) < 1e-9) return;
+            V3 other;
+            const auto el = errors({p.low + kNudge, p.high}, travel, other), eh = errors({p.low, p.high + kNudge}, travel, other);
+            const double j00 = (el[0] - e[0]) / kNudge, j01 = (eh[0] - e[0]) / kNudge, j10 = (el[1] - e[1]) / kNudge, j11 = (eh[1] - e[1]) / kNudge;
+            const double det = j00 * j11 - j01 * j10;
+            if (std::fabs(det) < 1e-9) return;
+            p.low -= std::clamp((e[0] * j11 - e[1] * j01) / det, -0.1, 0.1);
+            p.high -= std::clamp((j00 * e[1] - j10 * e[0]) / det, -0.1, 0.1);
+        }
+    };
+    const int middle = std::clamp(int(std::lround(-k.from / k.step)), 0, Kinematics::kPoints - 1);
+    std::array<V3, Kinematics::kPoints> center{}, up_at{};
+    for (const int way : {1, -1}) {
+        Pose p;
+        V3 last = up0;
+        for (int i = middle; i >= 0 && i < Kinematics::kPoints; i += way) {
+            V3 up = up0;
+            if (a.has_arms) {
+                solve(p, k.from + i * k.step, up);
+                // (past where the linkage can go: held as at the last place it could)
+                if (V3 at; std::fabs(errors(p, k.from + i * k.step, at)[0]) > 1e-4 || dot(up, last) < 0.99) up = last;
+                last = up;
+            }
+            up_at[size_t(i)] = up;
+            const M3 turn = between(up0, up);
+            center[size_t(i)] = a.has_arms ? turned(bottom, bf, br, p.low) - turn * bottom : V3{0, k.from + i * k.step, 0};
+            const V3 axle = turn * axle0;
+            k.axle[size_t(i)] = {-axle.x, axle.y, axle.z}, k.steering[size_t(i)] = {-up.x, up.y, up.z};
+        }
+    }
+    // The tie rod: the carrier turned about the steering axis until the rod is as long as it is, from the middle outward.
+    const V3 on_wheel = v(a.tie_wheel), on_car = v(a.tie_car);
+    const double rod = length(on_wheel - on_car) + a.toe_out;
+    const double lever = length(cross(on_wheel - bottom, up0));
+    k.tie = a.has_arms && a.has_tie && lever > 0.02 && length(on_wheel - on_car) > 0.05;
+    k.rack = std::fabs(rack);
+    for (int i = 0; i < Kinematics::kPoints && k.tie; ++i) {
+        const V3 up = up_at[size_t(i)];
+        const M3 pose = between(up0, up);
+        const V3 low = center[size_t(i)] + pose * bottom, arm = pose * (on_wheel - bottom), axle = pose * axle0;
+        for (const int way : {1, -1}) {
+            double turn = 0;
+            for (int j = Kinematics::kRacks / 2; j >= 0 && j < Kinematics::kRacks; j += way) {
+                // (+ to the car's left: out from a left wheel's side, so to -x here)
+                const V3 end = on_car - V3{k.rack * (2.0 * j / (Kinematics::kRacks - 1) - 1), 0, 0};
+                const auto off = [&](double by) { return length(low + Quat::axis_angle(up, by).matrix() * arm - end) - rod; };
+                for (int n = 0; n < 12; ++n) {
+                    const double e = off(turn), slope = (off(turn + 1e-5) - e) / 1e-5;
+                    if (std::fabs(e) < 1e-9 || std::fabs(slope) < 0.1 * lever) break; // (the rod in line with its arm: no farther)
+                    turn = std::clamp(turn - std::clamp(e / slope, -0.1, 0.1), -1.2, 1.2);
+                }
+                const V3 to = Quat::axis_angle(up, turn).matrix() * axle;
+                k.heading[size_t(i)][size_t(j)] = std::atan2(-to.z, -to.x);
+            }
+        }
+    }
+    for (int i = 0; i < Kinematics::kPoints && a.has_arms; ++i) {
+        const size_t lo = size_t(std::max(0, i - 1)), hi = size_t(std::min(Kinematics::kPoints - 1, i + 1));
+        const double over = double(hi - lo) * k.step;
+        const V3 below{0, -double(a.tyre.radius), 0};
+        const V3 moved = center[hi] - center[lo], turned_by = between(up_at[lo], up_at[hi]) * below - below;
+        // (none where the linkage is held at its end)
+        if (std::fabs(moved.y) < 0.5 * over) continue;
+        k.out[size_t(i)] = std::clamp(-(moved.x + turned_by.x) / over, -0.6, 0.6);
+        k.ahead[size_t(i)] = std::clamp((moved.z + turned_by.z) / over, -0.6, 0.6);
+        k.ahead_driven[size_t(i)] = std::clamp(moved.z / over, -0.6, 0.6);
+    }
+    return k;
 }
 
 std::optional<std::map<std::string, std::string>> car_data_files(const std::string& folder) {
@@ -175,6 +311,9 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         r.get("CONTROLS", "STEER_RATIO", c.steer_ratio);
         // Negative in 32 of the install's 178 cars (the GTA's -16): the game turns the wheels by its size
         // (docs/formats/assetto_corsa.md).
+        float rod = 0;
+        r.opt("CONTROLS", "LINEAR_STEER_ROD_RATIO", rod);
+        c.steer_rack = std::fabs(c.steer_ratio) > 0.1f ? rod * c.steer_lock / c.steer_ratio : 0;
         c.steer_ratio = std::abs(c.steer_ratio);
         r.opt("FUEL", "FUEL", c.fuel);
     }
@@ -196,6 +335,9 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         const bool has = ini.has("FRONT" + suffix) && ini.has("REAR" + suffix);
         read_tyre(r, has ? "FRONT" + suffix : "FRONT", c.front.tyre);
         read_tyre(r, has ? "REAR" + suffix : "REAR", c.rear.tyre);
+        for (const auto& [axle, name] : {std::pair{&c.front, "THERMAL_FRONT"}, std::pair{&c.rear, "THERMAL_REAR"}})
+            if (const auto curve = ini.get(has ? name + suffix : name, "PERFORMANCE_CURVE"); curve && files.find(*curve))
+                axle->tyre.performance = lut_file(files, curve, c.notes);
     }
     {
         const ac::AcIni ini = ini_of("engine.ini");
@@ -312,6 +454,15 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
             c.graphics_offset[a] -= d[a];
             for (WingSpec& wing : c.wings) wing.position[a] -= d[a];
         }
+    }
+    // The steering by its own rods where the files give them: the ratio then what they come to.
+    if (c.steer_rack != 0) {
+        const Kinematics k = suspension_kinematics(c.front, c.steer_rack);
+        const double to_left = (k.heading_at(0, c.steer_rack, true) + k.heading_at(0, c.steer_rack, false)) / 2;
+        if (k.tie && std::fabs(to_left) > 0.02) {
+            if (to_left < 0) c.steer_rack = -c.steer_rack;
+            c.steer_ratio = float(c.steer_lock / (std::fabs(to_left) * 180 / kPi));
+        } else c.steer_rack = 0;
     }
     // (the model's origin is on the ground)
     const float w = c.inertia_box[0] / 2, l = c.inertia_box[2] / 2, y = c.graphics_offset[1];

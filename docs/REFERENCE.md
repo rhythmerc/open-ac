@@ -29,6 +29,9 @@ traces are the player's own, from their install, and stay out of the repository.
   filters, gamma 1, no force feedback), `assists.ini` (every aid off but the automatic clutch and the blip) and
   `race.ini` (practice on the test ground, from the pits). It then starts the game, clicks Drive, drives the test and
   stops. A start that crashes or never reaches the road is tried again, up to four times.
+- **`tyres.csv`**: beside the log, what the game's own Python app interface tells of each tire each frame (its slip over
+  the peak's `NdSlip`, slip angle and ratio, grip `DY`, load, camber), logged by a small app the runner puts in the copy.
+  The two share a clock by the log's `# epoch`.
 - **`open-ac --reference <ac.csv> --track <t> --layout <l> --car <c> --out <ours.csv> [--from s] [--to s]`**
   (src/app/reference_cli.cpp): the car placed in the pit box as the game places it, settled 2 s, then stepped with the
   trace's pedals, steering, gear and clutch engagement as they were at each moment. It writes the same columns.
@@ -45,6 +48,8 @@ traces are the player's own, from their install, and stay out of the repository.
 | `spin` | pad | 60 km/h, then the wheel at 90 degrees and full throttle 4 s: traction control |
 | `throttle` | straight | the gas held at 0.05 .. 0.7 for 2 s each: the pedal's map, part-throttle torque, the turbo |
 | `circle` | pad | the wheel at 90 degrees right; 30 km/h held 10 s, full gas 3 s, lifted 3 s, half brake: steady cornering, the differential under power and coasting |
+| `corner` | pad | 70, 100 and 40 km/h held while the steering wheel turns in at 30 degrees a second: the tires across |
+| `brakeramp` | straight | the brake pressed slowly from 120 and 70 km/h, then fully from 60: the tires along |
 | `probe`, `console` | straight | checks of the inputs; `console` runs `~/.cache/open-ac-reference/console.py` each time it changes |
 
 The `pad` layout is the test ground's 400 m square of road (docs/TESTGROUND.md). `--abs` and `--tc` (`off`, the default,
@@ -90,13 +95,55 @@ Measured with this harness, on AC 1.16.4 (shared memory version 1.7).
 - **Differential**: the MX-5's (`POWER=0.6`) holds its rear wheels together under power round the circle (their
   speeds 0.00 rad/s apart; ours 0.14), and lets them part by the circle's geometry when coasting.
 
+- **Clutch**: slipping, it passes `MAX_TORQUE` × its engagement^1.5: 0.17 of it at 0.31, 0.27 at 0.42, 0.34 at 0.50,
+  0.46 at 0.60, 0.55 at 0.67, 0.64 at 0.76 (the engine's torque less what turns it faster, in six cars at launches).
+- **Rolling resistance**: (`ROLLING_RESISTANCE_0` + `_1` v²) × (1 + the load in kN) on each tire: rolling in neutral from
+  60 km/h, ours slows 6 to 7% faster than the Lotus 25 does and 7 to 16% faster than the Abarth 500.
+- **Steering**: the front wheels' angles, from their slip angles and the car's motion, are the rack's (docs/PHYSICS.md
+  "Steering"), not the steering wheel's over `STEER_RATIO`: 1.32 to 1.34 times those on the M3 GT2, 1.01 to 1.07 on the
+  MX-5, 1.03 to 1.06 on the Elise, 0.90 to 0.93 on the Porsche GT3 R, 0.99 to 1.01 on the Tatuus.
+- **Springs**: `ROD_LENGTH` and the progressive rate as docs/PHYSICS.md "Ride height" has them. A heave spring is pressed by
+  the corners' `ROD_LENGTH`, its own doing nothing: found on the Ferrari F2004 (front and rear 17.4 and 50.6 mm of travel at
+  rest; ours 18 and 51), then right on the F138 (−43 and −106; −43 and −107) and the Porsche 919 (−11 and −6 in both).
+
+## Tires
+
+From `tyres.csv` and the logs of the MX-5, Elise SC, M3 E30, M3 GT2, Porsche GT3 R and Tatuus. The formulas are in
+docs/PHYSICS.md "Tires"; what they were checked against:
+
+- `COMPOUND_DEFAULT INDEX=n` is [FRONT_n] / [REAR_n] (the game names the Elise's so).
+- **Grip** (`DY`): within 0.3% on the Elise and the Tatuus, with the tire's temperature as ¾ core and ¼ tread.
+- **Peak's slip** (from `NdSlip`): within 1.5% on five cars, 27 to 88 °C and to 10 psi under the ideal pressure. It goes
+  with the grip heat and pressure leave (the tire as stiff, its peak sooner), so a cold tire's comes sooner.
+  `CX_MULT` and `BRAKE_DX_MOD` had no effect to be seen.
+- **Force**: the side forces' sum against the car's weight and lateral acceleration gives the cubic up to the peak, its
+  top 1.0; locked wheels some 0.87 to 0.90 of it.
+
+How near the replays are (the same inputs, open loop; the root of the mean square off the game's), the build before all of
+this (v0.5.0) → with it. The wheels' loads are the four's mean.
+
+| | km/h | yaw, rad/s | lateral g | loads, N |
+|---|---|---|---|---|
+| MX-5, `corner` | 4.4 → 4.2 | 0.047 → 0.036 | 0.056 → 0.031 | 311 → 132 |
+| Elise, `corner` | 9.2 → 4.7 | 0.063 → 0.038 | 0.043 → 0.036 | 227 → 149 |
+| Tatuus, `corner` | 15.0 → 10.5 | 0.072 → 0.052 | 0.242 → 0.134 | 221 → 92 |
+| M3 GT2, `corner` | 8.9 → 5.5 | 0.076 → 0.030 | 0.188 → 0.040 | 341 → 114 |
+| Porsche GT3 R, `corner` | 16.5 → 11.1 | 0.093 → 0.060 | 0.061 → 0.045 | 612 → 200 |
+| Elise, `circle` | 8.1 → 0.9 | 0.058 → 0.019 | 0.127 → 0.046 | 264 → 156 |
+| Abarth 500, `circle` | 3.7 → 3.4 | 0.065 → 0.043 | 0.106 → 0.071 | 417 → 349 |
+| MX-5, `circle` | 3.9 → 5.3 | 0.069 → 0.078 | 0.087 → 0.113 | 290 → 266 |
+| MX-5, `brakeramp` | 4.7 → 1.6 | | | 70 → 75 |
+| Elise, `brakeramp` | 3.9 → 1.8 | | | 106 → 113 |
+| M3 E30, `brakeramp` | 4.7 → 0.9 | | | 88 → 94 |
+| Corvette C7, `launch` | 5.2 → 2.4 | | | 109 → 153 |
+
+The MX-5's circle is farther off than it was, before its spin at full throttle too (the first 14 s: 1.2 → 1.8 km/h): ours
+gains speed at the 6% throttle that holds the game's at 30 km/h.
+
 ## Open
 
-- **Rolling resistance**: the game slows a car rolling in neutral by more than `ROLLING_RESISTANCE_0` per tire,
-  nearly the same at any speed. With the aero drag taken off, about 40 N a tire for the Abarth 500 (`_0` 10, 2.75 kN
-  a tire) and 35 N for the Lotus 25 (`_0` 14, 1.44 kN): both fit `_0` × (1 + the tire's load in kN) within 5%, not
-  yet a rule. ROLLING_RESISTANCE_0 × load alone gives 27 N and 20 N, a fixed factor of it 32 N and 45 N. Next: one
-  car rolled down at two fuel loads.
+- **Part throttle round a turn**: ours still gains some speed the game does not (the M3 GT2 +0.04 g at 1.1 g across, the
+  GT3 R +0.07).
 - **A turbo at part throttle**: the game's boost grows faster than the pedal. The Abarth 500 (`MAX_BOOST` 1.38,
   `REFERENCE_RPM` 2000, `GAMMA` 2.5) after 2 s at each pedal: 0.003 at 5%, 0.017 at 10%, 0.054 at 20%, 0.13 at 30%
   (1340..1770 rpm), 0.52 at 50% (2180 rpm); round the circle at 2000 rpm, 0.03 at 9% and 0.20 at 29%. Divided by
