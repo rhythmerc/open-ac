@@ -53,6 +53,9 @@ struct OtherCarsOptions {
     // The levels' distances (the car's lods.ini) times this: below 1, the plainer ones nearer (which levels turn their
     // wheels stays as it was). The Quest's half: 1.5 ms of a full grid's frame (docs/PLAN.md).
     float detail = kLight ? 0.5f : 1.0f;
+    // In a full grid, the distances the levels are shown at times this besides (the levels made stay those made for
+    // `detail`); fewer cars, less (grid_scale()). docs/RACE.md "Full grids".
+    float full_grid = kLight ? 0.5f : 1.0f;
     // A car with no lower levels of its own (no data/lods.ini, a mod's single model) is given three made from its model,
     // drawn from 15, 45 and 200 m as Kunos' usually are (times `detail`): simplified so that nothing moves by more than
     // this angle as seen from where each starts (radians; 0: none made). Seven tenths of a milliradian: a pixel at 25 a
@@ -66,6 +69,13 @@ struct OtherCarsOptions {
     // (openac/base/game_folder.h).
     std::string game;
 };
+
+// Those distances' scale with `others` other cars on the grid: 1 up to a race's default 11, `full` from 23 on, between
+// them in between.
+inline float grid_scale(size_t others, float full) {
+    const float t = (float(others) - 11.0f) / 12.0f;
+    return 1.0f + (full - 1.0f) * (t < 0 ? 0.0f : t > 1 ? 1.0f : t);
+}
 
 class OtherCars {
 public:
@@ -104,6 +114,8 @@ public:
                  bool lights, const sim::Ground* ground, std::vector<render::ForwardRenderer::Item>& items);
     // Not drawn at all until moved again (move_to(), move()).
     void hide(size_t i, std::vector<render::ForwardRenderer::Item>& items);
+    // The levels' distances times this (grid_scale()), as they are looked from.
+    void set_scale(float scale) { scale_ = scale; }
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
     // The shown cars' headlamp beams (light::add_headlamp_beams; one beam a car past kHeadlampsApart from `eyes`).
@@ -147,6 +159,7 @@ private:
     std::vector<int> model_of_; // each car asked for: its model, -1 none
     std::vector<Placed> placed_;
     size_t texture_bytes_ = 0;
+    float scale_ = 1;       // set_scale()
     bool uploaded_ = false; // upload() done: the placed cars' items are there
     gt3r::render::Vec3 eyes_{};  // look_from()'s last
 };

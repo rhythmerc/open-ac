@@ -1130,9 +1130,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                     jobs.push_back(std::async(std::launch::async, load_insert, in.path, layout->models[i].position, pack_pictures(*pack),
                                               opt.max_picture, std::cref(*d->csp_)));
     std::future<std::unique_ptr<OtherCars>> others_job;
+    d->full_grid_ = opt.other_cars.full_grid;
     if (layout && !opt.opponents.empty()) {
         OtherCarsOptions o = opt.other_cars;
         o.game = opt.game;
+        o.turning_to /= grid_scale(opt.opponents.size(), o.full_grid); // (a level shown from nearer in a full grid turns its wheels there)
         others_job = std::async(std::launch::async, [cars = opt.opponents, o] { return OtherCars::load(cars, o); });
     }
     // Traffic (docs/TRAFFIC.md): the layout's lanes, and the cars drawn on them, read beside the rest. A slot each car
@@ -2690,7 +2692,7 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
             world_changed_ = true;
         }
     }
-    if (others_) others_->look_from(eyes, items_);
+    if (others_) others_->set_scale(grid_scale(others_->size(), full_grid_)), others_->look_from(eyes, items_);
     for (Remote& r : remotes_)
         if (r.uploaded) r.cars->look_from(eyes, items_);
     if (traffic_cars_) traffic_cars_->look_from(eyes, items_);

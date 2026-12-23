@@ -67,6 +67,7 @@ public:
         bool taa_car = false;     // the car too
         bool grass = false;       // a track's grass and bushes (HeadsetOptions::grass)
         bool draw_nearest = true; // HeadsetOptions::draw_nearest
+        bool grid_lod = true;     // OtherCarsOptions::full_grid below 1
         bool moon_shadows = true; // HeadsetOptions::moon_shadows
         bool light_shadows = false; // HeadsetOptions::light_shadows
         int anisotropy = 4;       // HeadsetOptions::anisotropy: 1 (off), 2, 4, 8 or 16

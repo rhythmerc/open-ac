@@ -52,7 +52,7 @@
   name=number,...`, the headset's debug panel Wheel › Stick steering; the player's strength: Assists' Stick Steering Assist
   (`--stick-assist <0..100>`, 50).
 - **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they race from the lights to the flag, counted by `src/openac/race` (`--race-seed <n>`: the same drivers again; `--strength <percent>`: theirs). A build with the debug panel records each race (`--record-races off|<folder>`), and
-  `tools/race-report.py <file> | --quest` goes through one. The AI driver without a
+  `tools/race-report.py <file> | --quest` goes through one. The others' detail levels nearer in a full grid: `--full-grid <0.1..1>` (docs/RACE.md "Full grids"). The AI driver without a
   window: `open-ac --drive-check 2 --track <folder> --cars all` (in `gt4r`; `--together`: a full grid races the laps, and its result).
 - **Streaming** (docs/STREAMING.md): `open-ac --track-cost <track | install> [--max-picture n]` what tracks cost held
   whole (from their headers); `open-ac --import-track <track folder>` builds its pack in the cache; a drive with

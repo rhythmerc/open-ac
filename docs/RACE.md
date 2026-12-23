@@ -69,6 +69,11 @@ They are drawn as the world is, but as things that go their own way (`Item::trav
   <meters>`, 100; faded out over the last fifth). One plain detail level casts for all the others.
 - **Motion** for TAA and space warp: each car's own, kept by item (cars of one kind share a model).
 - **Wheels** that turn, steer and ride, on the detail levels shown nearer than 45 m; farther, they are part of the body.
+- **Full grids**: on the Quest the levels change nearer still the more cars there are: as above up to 12 on the grid, at half
+  those distances with 24, evenly between (`grid_scale()`; `--full-grid <0.1..1>`, the debug panel's Full grid LOD, on or
+  off as it drives). The levels made for a car stay those made for the Quest's half. The middle one, then shown from 11 m, has
+  wheels that turn in such a grid. From the back of 24 at Highlands: 1, 7 and 15 cars at the Quest's three levels, not 3, 14
+  and 6; their triangles in the eyes 340K to 172K, and the same in the motion pass (the Quest's time not measured yet).
 - They show in mirrors, not in the reflections on the player's car.
 
 `--other-cars <level>,<pixels>`: the most detailed level drawn, and their largest pictures. 0,2048 on a PC; 1,1024 on the

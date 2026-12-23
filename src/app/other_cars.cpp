@@ -569,10 +569,10 @@ void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRende
         const std::vector<Model::Level>& levels = models_[p.model]->levels;
         const float far = gr::length(p.at.transform_point({0, 0, 0}) - eyes);
         // The level shown is kept a little past its distances, so a head's small movements don't switch it to and fro.
-        if (p.level >= 0 && far >= levels[size_t(p.level)].in - 1 && far < levels[size_t(p.level)].out + 1) continue;
+        if (p.level >= 0 && far >= levels[size_t(p.level)].in * scale_ - 1 && far < levels[size_t(p.level)].out * scale_ + 1) continue;
         int level = int(levels.size()) - 1; // (past the farthest: still that one)
         for (int i = level; i >= 0; --i)
-            if (far < levels[size_t(i)].out) level = i;
+            if (far < levels[size_t(i)].out * scale_) level = i;
         p.level = level;
         size_t n = p.first_item;
         for (size_t i = 0; i < levels.size(); ++i)

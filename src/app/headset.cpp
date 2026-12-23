@@ -938,6 +938,7 @@ struct DriveScene : HeadsetScene {
         live.compositor_sharpen = chosen.compositor_sharpen, live.can_sharpen = session.can_sharpen();
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.grass = chosen.grass, live.draw_nearest = chosen.draw_nearest, live.draw_choice = !streamed();
+        live.grid_lod = drive->full_grid() < 1;
         live.moon_shadows = chosen.moon_shadows, live.light_shadows = chosen.light_shadows;
         live.anisotropy = chosen.anisotropy, live.can_anisotropy = gpu_anisotropy;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
@@ -996,6 +997,7 @@ struct DriveScene : HeadsetScene {
         if (live.wiper_sound != drive->wiper_sound()) drive->set_wiper_sound(live.wiper_sound), current.rain.wiper_sound = live.wiper_sound;
         if (live.drawn_shelter != drive->drawn_shelter()) drive->set_drawn_shelter(live.drawn_shelter), current.rain.drawn_shelter = live.drawn_shelter;
         // (Kept by a restart, never saved: args_file writes neither.)
+        if (live.grid_lod != (drive->full_grid() < 1)) drive->set_full_grid(live.grid_lod ? 0.5f : 1.0f), current.other_cars.full_grid = drive->full_grid();
         if (live.light_levels != drive->light_levels()) drive->set_light_levels(live.light_levels), current.light_levels = live.light_levels;
         if (live.splash != drive->splash_tuning()) drive->set_splash_tuning(live.splash), current.rain.splash = live.splash;
         if (!(live.pad_steering == drive->pad_steering())) drive->set_pad_steering(live.pad_steering), current.pad_steering = live.pad_steering;

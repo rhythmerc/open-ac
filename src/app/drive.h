@@ -374,6 +374,9 @@ public:
     void set_stick_assist(int percent) {
         pad_steering_.set_options(sim::PadSteeringOptions::from_strength(percent / 100.0, pad_steering_.options()));
     }
+    // OtherCarsOptions::full_grid, as it drives.
+    float full_grid() const { return full_grid_; }
+    void set_full_grid(float scale) { full_grid_ = scale; }
     float splash_reach() const { return rain_options_.splash_reach; }
     void set_splash_reach(float metres) { rain_options_.splash_reach = metres; }
     bool has_car() const { return car_ != nullptr; }
@@ -443,6 +446,7 @@ public:
 
 private:
     Drive() = default;
+    float full_grid_ = 1;
     void place_parts();
     void place_field();
     double gauge_value(const std::string& input) const;

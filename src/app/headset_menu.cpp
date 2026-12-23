@@ -480,6 +480,8 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("The track's pieces drawn by the way to their nearest point; off: AC's rule, to their middle, as from its "
                           "cockpit. Not on a streamed track");
     ImGui::EndDisabled();
+    ImGui::Checkbox("Full grid LOD", &live.grid_lod);
+    ImGui::SetItemTooltip("The other cars' detail levels at half their distances with 24 cars, less with fewer, as they are with 12");
     ImGui::Checkbox("Shaders by drive", &live.specialized);
     ImGui::SetItemTooltip("The eyes' shaders made without what this drive can never have (rain, haze, shadows, reflection; display or "
                           "linear light), made again when that changes; off: every part read at each draw, as compiled");

@@ -129,6 +129,8 @@
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
+//            [--full-grid <0.1..1>]                      those distances scaled besides with 23 other cars or more, less with
+//                                                        fewer, not with 11 (1; the Quest's 0.5)
 //            [--light-car on|off]                        the player's car from its lighter model, where one was made (docs/LAUNCHER.md
 //                                                        "Building LODs"): on on the Quest, else off
 //            [--build-lods <car folder>]                 makes what the car lacks, as the launcher's job does (after
@@ -994,6 +996,7 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
+        else if (a == "--full-grid" && i + 1 < argc) scene.other_cars.full_grid = std::clamp(float(std::atof(argv[++i])), 0.1f, 1.0f);
         else if (a == "--made-levels" && i + 1 < argc) {
             const std::string v = argv[++i];
             scene.other_cars.made_levels = v == "off" ? 0.0f : v == "on" ? 0.0007f : float(std::atof(v.c_str())) * 0.001f;

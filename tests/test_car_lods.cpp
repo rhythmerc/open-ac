@@ -143,3 +143,8 @@ TEST(car_shadow_mesh_of_its_opaque_meshes) {
     std::vector<render::MeshSurface> none;
     CHECK(render::shadow_mesh(model, none, 0.003f).indices.empty());
 }
+
+TEST(other_cars_levels_nearer_in_a_full_grid) {
+    CHECK(app::grid_scale(1, 0.5f) == 1 && app::grid_scale(11, 0.5f) == 1 && app::grid_scale(17, 0.5f) == 0.75f);
+    CHECK(app::grid_scale(23, 0.5f) == 0.5f && app::grid_scale(40, 0.5f) == 0.5f && app::grid_scale(23, 1) == 1);
+}
