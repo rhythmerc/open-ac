@@ -57,6 +57,7 @@ struct SceneOptions {
     std::optional<float> storm;              // DriveOptions::storm
     std::optional<std::array<float, 4>> storm_strike; // DriveOptions::storm_strike
     float hours = 10;                // DriveOptions::hours
+    std::vector<std::pair<float, std::string>> changes; // DriveOptions::changes
     float time_speed = 0;            // DriveOptions::time_speed
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
     openac::light::LightLevels light_levels; // DriveOptions::light_levels

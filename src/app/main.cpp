@@ -801,6 +801,14 @@ int main(int argc, char** argv) {
             std::sscanf(argv[++i], "%d:%d", &hh, &mm);
             scene.hours = openac::light::day_hours(float(hh) + float(mm) / 60.0f);
         } else if (a == "--sun-angle" && i + 1 < argc) scene.hours = openac::light::hours_at(float(std::atof(argv[++i])));
+        else if (a == "--change-at" && i + 1 < argc) { // <seconds>:<vanilla | enhanced | filmic | neutral | rain | dry>,... (DriveOptions::changes)
+            std::string rest = argv[++i];
+            while (!rest.empty()) {
+                const std::string one = rest.substr(0, rest.find(','));
+                rest = one.size() < rest.size() ? rest.substr(one.size() + 1) : "";
+                if (const size_t colon = one.find(':'); colon != std::string::npos) scene.changes.push_back({float(std::atof(one.c_str())), one.substr(colon + 1)});
+            }
+        }
         else if (a == "--time-speed" && i + 1 < argc) scene.time_speed = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--lighting" && i + 1 < argc) scene.look.linear = std::string(argv[++i]) == "linear";
         else if (a == "--preset" && i + 1 < argc) {
@@ -1226,7 +1234,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look, d.light_levels = scene.light_levels;
+        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.changes = scene.changes, d.look = scene.look, d.light_levels = scene.light_levels;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.pad_steering = scene.pad_steering, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids, d.stick_assist = scene.stick_assist;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

@@ -94,6 +94,7 @@
   `--relay`: through the service's relay only; `--no-lobby` /
   `--connect <address>`: without the service; `src/openac/net`: lobby client, the cars' states, prediction, contact). Lobbies through the lobby service
   (`~/projects/lobby-service`, rhythmerc/lobby-service; XeleeNet's server, open-ac its `game=open-ac`).
+- **Changes in a drive, by the clock** (for checks): `--change-at 5:vanilla,12:enhanced` (also `filmic`, `neutral`, `rain`, `dry`), as the pause menu makes them.
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).
 - **Run for a check**: on the GPU, so in the `melee-xr` distrobox: `env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 xvfb-run -a build-xr/open-ac

@@ -120,6 +120,9 @@ struct DriveOptions {
     // --storm); its bolt kept fully lit for the last that long (0: as it goes; for timing it).
     std::optional<std::array<float, 4>> storm_strike;
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
+    // For checks (--change-at): what a player changes in the pause menu, so many seconds into the drive, in order: vanilla,
+    // enhanced, filmic, neutral, rain, dry.
+    std::vector<std::pair<float, std::string>> changes;
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
     light::LightLevels light_levels; // the ambient light's, the moon's and the night sky's strength by hand (kept by a restart, never saved)
@@ -292,7 +295,7 @@ public:
     // The driver's switch (the pad's Y, L): off, on (low beams), high beams, off again (light::next). It sets the
     // look's headlamps (on or high) and the player's lights; returns what it shows now.
     light::Look::Headlamps switch_headlamps();
-    const light::Look& look() const { return look_; }
+    const light::Look& look() const { return coming_look_ ? *coming_look_ : look_; } // (as last set, though its shaders are yet to come)
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
     const light::Exposure& exposure() const { return exposure_; }
@@ -579,6 +582,12 @@ private:
     std::unordered_map<uint64_t, Floor> floors_; // the ground under each lamp (look_from), by where it stands
     uint32_t floor_frame_ = 0;
     light::Look look_;
+    std::optional<light::Look> coming_look_; // set_look's, waiting for its shaders
+    bool drawn_ = false;                     // a renderer draws the drive
+    void take_coming_look(render::ForwardRenderer& fr);
+    std::vector<std::pair<float, std::string>> changes_; // DriveOptions::changes, those to come
+    double changes_clock_ = 0;
+    void make_changes(double seconds);
     light::LightLevels light_levels_;
     // The eyes' exposure (Look::exposure, night_exposure): how much each counts (0: off, or not its time), the light it meets.
     void expose();

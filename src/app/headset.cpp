@@ -1147,6 +1147,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}),
                              render::MirrorOptions{opt.mirror_size}, &scene.lighting());
             renderer->set_specialized(opt.specialized);
+            renderer->set_shaders_at_once(!opt.shot.empty());
             renderer->set_lights_low_share(opt.lights_low_share);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_ground_rows(opt.ground_rows);

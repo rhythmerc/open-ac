@@ -198,7 +198,7 @@ int run_scene(const SceneOptions& options) {
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.draw_limit = opt.draw_limit, dopt.blocks = opt.blocks, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading, dopt.storm = opt.storm, dopt.storm_strike = opt.storm_strike;
-    dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
+    dopt.hours = opt.hours, dopt.time_speed = opt.time_speed, dopt.changes = opt.changes;
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain, dopt.pad_steering = opt.pad_steering, dopt.stick_assist = opt.stick_assist;
     dopt.look = opt.look, dopt.light_levels = opt.light_levels;
     dopt.laps = opt.laps;
@@ -462,6 +462,7 @@ int run_scene(const SceneOptions& options) {
             renderer->set_lights_draw(opt.lights_draw);
             renderer->set_join_draws(opt.join_draws);
             renderer->set_grass(opt.grass);
+            renderer->set_shaders_at_once(!opt.shot.empty());
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)

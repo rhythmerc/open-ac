@@ -45,9 +45,12 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <array>
 #include <memory>
+#include <optional>
+#include <thread>
 #include <vector>
 
 namespace openac::render {
@@ -434,6 +437,12 @@ public:
     // uniforms at each draw (false: for comparisons). Their pipelines made again (upload_lights) whenever the switches
     // a frame asks for change: a setting changed, or a frame needing a part left out.
     void set_specialized(bool on) { specialized_ = on; }
+    // They are made on a thread of their own, some seconds on the Quest, the last ones drawing until they are ready (a wet road
+    // dry so long); at once, the frame waiting, for a picture (true: set_shaders_at_once), and where the light goes from
+    // display space to linear or back, which the last ones cannot draw: ask prepare_switches first.
+    void set_shaders_at_once(bool on) { at_once_ = on; }
+    // Whether a light of these switches can be drawn without a wait: begun when not (ask each frame until it is so).
+    bool prepare_switches(const ShaderSwitches& s);
     ShaderSwitches switches_for(const Lighting& light) const;
     const ShaderSwitches& switches() const { return switches_; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
@@ -846,7 +855,25 @@ private:
     bool specialize(const ShaderSwitches& s); // the eyes' shaders and pipelines made for these (false: kept as they were)
     bool low_forms_ = true;    // set_low_forms's
     bool ground_bound_ = false; // the eyes' pass has its ground pipelines bound
-    bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
+    // `target`'s and `stop`'s own copies: also on another thread (`stop`: set, nothing more is made).
+    bool make_eye_set(EyeSet& set, const EyeShaders& shaders, const Target& target, const std::atomic<bool>* stop = nullptr);
+    // The shaders and pipelines coming for other switches (prepare_switches), made on `thread`.
+    struct ComingEyes {
+        ShaderSwitches switches;
+        Target target;
+        SDL_GPUSampleCount spare_samples = SDL_GPU_SAMPLECOUNT_1; // another count's too (spare_ was made): not the target's own
+        EyeShaders shaders;
+        EyeSet set, spare;
+        std::atomic<bool> stop{false}, done{false};
+        bool ok = false; // (once done)
+        Uint64 begun = 0;
+        std::thread thread;
+    };
+    std::unique_ptr<ComingEyes> coming_;
+    bool at_once_ = false;
+    std::optional<ShaderSwitches> asked_, failed_; // by prepare_switches since the last frame; those that cannot be made
+    void begin_coming(const ShaderSwitches& s);
+    void drop_coming(); // stopped, waited for and released
     void release_eye_set(EyeSet& set);
     void swap_eye_set(EyeSet& set); // with the members in use
     // A windscreen mesh's drops (light.windscreen) over it, just drawn in the eyes' pass by `q` (its buffers bound).
