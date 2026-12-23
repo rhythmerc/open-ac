@@ -59,6 +59,7 @@ no doors and no missed shifts.
   from the emitter to the listener, degrees (0 in front, 180 behind).
 - The bank is the one `.bank` file in the car's `sfx` folder. Its events are found by their paths in `GUIDs.txt`
   (`event:/cars/<car folder>/<event>`), the one beside the bank, else the game's `content/sfx/GUIDs.txt`.
+  Paths are compared without case: a mod's may differ from its folder (`event:/cars/Arf_CRV/` in `arf_crv`).
 
 A backfire: once the throttle has reached `sounds.ini` `[BACKFIRE]` TRIGGERGAS, letting it go to MAXGAS or less
 with the engine between MINRPM and MAXRPM plays one. Without those keys: 0.8, 0.4, 3500 and 15,000 rpm.

@@ -399,10 +399,10 @@ TEST(fmod_guids) {
 // A car folder whose backfire is the test event.
 struct PopperCar {
     std::filesystem::path root, car;
-    PopperCar(const char* name, const Bytes& bank) : root(std::filesystem::temp_directory_path() / name) {
+    PopperCar(const char* name, const Bytes& bank, const std::string& as = "popper") : root(std::filesystem::temp_directory_path() / name) {
         car = root / "content" / "cars" / "popper";
         std::filesystem::create_directories(car / "sfx");
-        const std::string guids = guid(E).str() + " event:/cars/popper/backfire_int\r\n";
+        const std::string guids = guid(E).str() + " event:/cars/" + as + "/backfire_int\r\n";
         CHECK(gt3r::write_host_file((car / "sfx" / "popper.bank").string(), bank));
         CHECK(gt3r::write_host_file((car / "sfx" / "GUIDs.txt").string(), Bytes(guids.begin(), guids.end())));
     }
@@ -431,6 +431,20 @@ TEST(car_sound_stops_a_looping_backfire) {
     CHECK(s->report() == "backfire_int 10" && most <= 2); // (the one before fading out as the next begins)
     for (int i = 0; i < 20; ++i) step(0);
     CHECK(mixer.voices() == 0);
+}
+
+// A mod whose GUIDs.txt writes its name in another case than its folder's: its events found all the same.
+TEST(car_sound_finds_events_whatever_their_case) {
+    const PopperCar popper("openac_test_sound_case", test_bank(event_proj()), "Popper");
+    sound::Mixer mixer(48000);
+    auto s = sound::CarSound::load(popper.car.string(), mixer);
+    CHECK(s != nullptr);
+    if (!s) return;
+    sound::CarSoundState st;
+    st.rpm = 6000, st.inside = true;
+    std::vector<float> out(2 * 480);
+    for (const double throttle : {1.0, 0.0}) st.throttle = throttle, s->update(st, {}, 0.01), mixer.mix(out.data(), 480);
+    CHECK(s->report() == "backfire_int 1");
 }
 
 // A backfire whose timeline has a loop region up to its end (1.5 s): played through once, not round and round.

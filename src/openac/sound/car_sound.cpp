@@ -109,9 +109,10 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     };
     const std::string prefix = "event:/cars/" + base_name(folder) + "/";
     auto find = [](const Source& src, const std::vector<std::pair<fmod::Guid, std::string>>& paths, const std::string& path) {
+        const std::string wanted = lower(path); // (a mod's may differ in case from its folder: Arf_CRV in arf_crv)
         const fmod::Event* event = nullptr;
         for (const auto& [guid, p] : paths)
-            if (p == path)
+            if (lower(p) == wanted)
                 for (const fmod::Event& e : src.events)
                     if (e.id == guid) event = &e;
         return event;
