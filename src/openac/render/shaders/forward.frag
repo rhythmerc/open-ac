@@ -102,7 +102,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // least weight
     mediump vec4 car;         // a car's (docs/LIGHTING.md "Lamps on cars", docs/RAIN.md "Wet cars"): x the lamps' glints' exponent
                       // at most (1: none), the material's own squared times 1.6 below it; y their weight (0: none); z
-                      // wet, its colour times 1 - z (the sky it sees)^2; w 0
+                      // wet, its colour times 1 - z (the sky it sees)^2; w: any mesh's, the exposure's curve's hue (exposed())
     mediump vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
                       // cabin_bounce; `ambient` where it hides none)
     mediump vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
@@ -1019,7 +1019,7 @@ void main() {
         }
     }
     if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);
-    lit = exposed(lit, haze_way.w, layers.z);
+    lit = exposed(lit, haze_way.w, layers.z, car.w);
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 2.5 ? cube_depth_written() : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);

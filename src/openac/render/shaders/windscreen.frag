@@ -50,7 +50,7 @@ layout(set = 3, binding = 0) uniform WindscreenFragmentUniforms {
                          // slot, so that alone is looked at): x the windscreen's, yzw each kind's
     vec4 film;           // the water's film over the glass in heavy rain (0 none .. 1 the most): x the windscreen's (as
                          // far as it has come back since a wiper passed), yzw each kind's
-    vec4 exposure;       // x: its gain (0: none), y: its curve (expose.glsl)
+    vec4 exposure;       // x: its gain (0: none), y: its curve, z: its hue (expose.glsl)
 };
 
 layout(location = 0) out vec4 o_color;
@@ -248,7 +248,7 @@ void main() {
                 wipes, flow2, since, glass, true, box, 0.0, 0.0, lens)) cover = 1.0;
     if (cover <= 0.0) {
         // (blended: nothing changes, or the film alone; cheaper than a discard on a tiler)
-        under = exposed(under, exposure.x, exposure.y);
+        under = exposed(under, exposure.x, exposure.y, exposure.z);
         o_color = vec4(look.z != 1.0 ? pow(max(under, vec3(0.0)), vec3(look.z)) : under, under_a);
         return;
     }
@@ -263,7 +263,7 @@ void main() {
     // Over the film (premultiplied between them, then as the blend takes it).
     const float drop_a = 0.9 * edge * fade, a = drop_a + under_a * (1.0 - drop_a);
     seen = a > 0.0 ? (seen * drop_a + under * under_a * (1.0 - drop_a)) / a : seen;
-    seen = exposed(seen, exposure.x, exposure.y);
+    seen = exposed(seen, exposure.x, exposure.y, exposure.z);
     const vec3 light = look.z != 1.0 ? pow(max(seen, vec3(0.0)), vec3(look.z)) : seen;
     o_color = vec4(light, a);
 }

@@ -27,6 +27,7 @@ struct ExposureTuning {
     static constexpr int kCurves = 5;
     Curve curve = Curve::Set;
     float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
+    float hue = 0.8f; // ACES's, by day and night: how far a bright colour keeps its hue (0: as ACES has it, reds going orange; 1: all of it)
     // By night (Look::night_exposure, and the curve with it or without): the night's levels are its look, so it is drawn
     // even where they are met alone, a lit place a little darker, and nothing much brighter; slower, for lamps going by.
     struct Night {

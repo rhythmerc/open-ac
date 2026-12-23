@@ -7,7 +7,7 @@
 layout(location = 0) in vec3 v_dir;
 
 layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
-    vec4 horizon;   // rgb, display space
+    vec4 horizon;   // rgb, display space; w: the exposure's curve's hue (exposed())
     vec4 overhead;  // rgb, display space
     vec4 sun;       // xyz: towards the sun (world, unit)
     vec4 sun_color; // rgb: the sun's colour, display space
@@ -195,7 +195,7 @@ void main() {
     }
     if (sim.x > 0.0 && stars.w <= 0.0 && moon.w <= 0.0) c += (hash(vec3(gl_FragCoord.xy, 7.0)) - 0.5) / 255.0; // (its gradients too)
     if (target.w > 0.5) c = pow(max(c, vec3(0.0)), vec3(2.2));
-    c = exposed(c, target.y, target.z);
+    c = exposed(c, target.y, target.z, horizon.w);
     if (target.x != 1.0) c = pow(max(c, vec3(0.0)), vec3(target.x));
     o_color = vec4(c, 1.0);
 }

@@ -10,13 +10,15 @@
 // - 3 and up, AgX: Troy Sobotka's film-like curve, over the whole picture, the very bright going pale before it is cut off;
 //   as three.js has it (MIT: THIRD-PARTY-NOTICES.md), its light scaled the same. Each one up is 0.2 more of the punch
 //   (light::ExposureTuning::punch): the shown colours to a power, their saturation with it; 1 is AgX's known "Punchy" look.
-// The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
+// ACES bends each channel alone, so a bright red goes orange (its green goes on up where the red has stopped): `hue`, 0 .. 1
+// (light::ExposureTuning::hue), is how far its colour goes back to the light's own hue, its brightest and its least channel kept
+// and the third between them where it was. The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
 // going pale).
 //
 // kCurves: which of them this drive can need (render::ShaderSwitches::curves), the others' code left out: 1 << which each, 16
 // the gain alone, 32 ACES without its toe (with 4); 0: none, the light as it is.
 layout(constant_id = 5) const int kCurves = 63;
-mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve) {
+mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, mediump float hue) {
     if (kCurves == 0 || gain <= 0.0) return c;
     c *= gain;
     if ((kCurves & 8) != 0 && curve > 5.5) {
@@ -43,8 +45,12 @@ mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve) {
         // (In full precision: its smallest numbers are below half precision's.)
         const highp vec3 v = 1.465 * (max(c, vec3(0.0)) * mat3(0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777));
         const highp vec3 film = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
-        const highp vec3 shown = film * mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
-        return mix(c, clamp(shown, 0.0, 1.0), far);
+        mediump vec3 shown = clamp(film * mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602), 0.0, 1.0);
+        const highp vec3 was = max(c, vec3(0.0));
+        const highp float low = min(was.r, min(was.g, was.b)), range = max(was.r, max(was.g, was.b)) - low;
+        const mediump float least = min(shown.r, min(shown.g, shown.b)), most = max(shown.r, max(shown.g, shown.b));
+        if (range > 1e-5) shown = mix(shown, least + (most - least) * vec3((was - low) / range), hue);
+        return mix(c, shown, far);
     }
     if ((kCurves & 3) == 0) return c;
     const mediump float top = max(c.r, max(c.g, c.b));

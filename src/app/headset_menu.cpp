@@ -792,6 +792,9 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     if (choices("Follows", {{"Car", 0}, {"Head", 1}}, by)) e.by_head = by == 1, chosen = true;
     ImGui::EndDisabled();
     slider("Window", "##exposure-window", e.window, 5, 90, "%.0f deg", "How far about the way ahead it looks: smaller, the middle alone");
+    float hue = e.hue * 100;
+    slider("ACES hue", "##exposure-hue", hue, 0, 100, "%.0f%%", "How far a bright colour keeps its own hue under ACES (0: as ACES has it, reds going orange; 100: all of it)");
+    e.hue = hue / 100;
     ImGui::BeginDisabled(!live.look.linear);
     ImGui::Checkbox("Hard sun", &live.look.hard_sun);
     ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
@@ -819,9 +822,9 @@ void HeadsetMenu::draw_exposure(float height, Live& live) {
     ImGui::SetItemTooltip("Every value here back, the day's and the night's; not the two Follows nor Hard sun");
     const light::ExposureTuning used = e.toned(live.look.filmic);
     if (chosen)
-        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
+        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f --exposure-by %s --exposure-curve %s --exposure-punch %.1f --aces-hue %.2f --night-exposure-tuning %.2f,%.2f,%.2f,%.2f,%.2f --night-curve %s\n",
                     double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds), e.by_eyes ? "eyes" : e.by_head ? "head" : "car",
-                    light::ExposureTuning::kCurveNames[int(used.curve)], double(e.punch), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
+                    light::ExposureTuning::kCurveNames[int(used.curve)], double(e.punch), double(e.hue), double(n.strength), double(n.target), double(n.darkest), double(n.lightest), double(n.seconds),
                     used.night.curve == Curve::None ? "off" : light::ExposureTuning::kCurveNames[int(used.night.curve)]);
     // (As the light's page: kept by a restart.)
     chosen_.look = current_.look = live.look;

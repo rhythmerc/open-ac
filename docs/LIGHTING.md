@@ -177,6 +177,10 @@ them is the player's Tonemapping.
   toe) leaves what is under a middle grey (0.18, the brightest channel) as it is, and is ACES's from 0.36 up: 24%, the lamps' white
   bent as by day. At dusk the toe goes with the day's light. Neutral's white held bends nothing by night unless the night's
   exposure brightens. Other curves not the same by day and night go each by way of none.
+- **ACES's hue** (`--aces-hue <0..1>`, 0.8; the tab's ACES hue; by day and night): ACES (1.x; Hill's fit) bends each channel alone, its
+  red leaking into the green and blue first, so a bright red goes orange. The colour goes this far back to the light's own hue: ACES's
+  brightest and least channel kept, the third put between them where the light had it. A little is left, as the very
+  bright looks right with it. ACES 2.0 keeps the hue by itself, but bends more gently and wants a table read a pixel.
 - **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
 
 `--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen

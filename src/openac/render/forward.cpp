@@ -801,7 +801,7 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         fu.eye[v][0] = e.x, fu.eye[v][1] = e.y, fu.eye[v][2] = e.z;
     }
     fu.frame[0] = w.slot, fu.frame[1] = w.flow, fu.frame[2] = w.clock, fu.frame[3] = w.fill;
-    if (exposed(light, Eyes)) fu.exposure[0] = light.exposure, fu.exposure[1] = light.exposure_curve;
+    if (exposed(light, Eyes)) fu.exposure[0] = light.exposure, fu.exposure[1] = light.exposure_curve, fu.exposure[2] = light.exposure_hue;
     fu.look[0] = w.streak, fu.look[1] = w.size, fu.look[2] = output_power(light, Eyes), fu.look[3] = mark_moving_ ? 1.0f : 0.0f;
     fu.extent[0] = w.lo[0], fu.extent[1] = w.lo[1], fu.extent[2] = w.hi[0], fu.extent[3] = w.hi[1];
     fu.sky[0] = w.sky.x, fu.sky[1] = w.sky.y, fu.sky[2] = w.sky.z, fu.sky[3] = reflection_ready() ? 1.0f : 0.0f;
@@ -1306,7 +1306,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, into);
-    if (exposed(light, into)) fu.target[1] = light.exposure, fu.target[2] = light.exposure_curve;
+    if (exposed(light, into)) fu.target[1] = light.exposure, fu.target[2] = light.exposure_curve, fu.horizon[3] = light.exposure_hue;
     fu.target[3] = light.linear ? 1.0f : 0.0f;
     // The clouds' light (sky.glsl cloud_color): (1 - CUTOFF) / 2 of the sun's and the ambient light's colours, and
     // CUTOFF / 2 of their own (COLOR, at most 1) times the pictures' shade.
@@ -3181,7 +3181,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             if (most > 0) fu.haze[0] = 0.95f * g.x / most, fu.haze[1] = 0.95f * g.y / most, fu.haze[2] = 0.95f * g.z / most, fu.haze[3] = 0.85f * light.sun_haze * most * (1 - sky.fog);
             fu.haze_way[0] = way.x, fu.haze_way[1] = way.y, fu.haze_way[2] = way.z;
         }
-        if (exposed(light, into)) fu.haze_way[3] = light.exposure, fu.layers[2] = light.exposure_curve;
+        if (exposed(light, into)) fu.haze_way[3] = light.exposure, fu.layers[2] = light.exposure_curve, fu.car[3] = light.exposure_hue;
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);
