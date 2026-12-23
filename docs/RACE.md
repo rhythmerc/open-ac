@@ -73,7 +73,8 @@ They are drawn as the world is, but as things that go their own way (`Item::trav
   those distances with 24, evenly between (`grid_scale()`; `--full-grid <0.1..1>`, the debug panel's Full grid LOD, on or
   off as it drives). The levels made for a car stay those made for the Quest's half. The middle one, then shown from 11 m, has
   wheels that turn in such a grid. From the back of 24 at Highlands: 1, 7 and 15 cars at the Quest's three levels, not 3, 14
-  and 6; their triangles in the eyes 340K to 172K, and the same in the motion pass (the Quest's time not measured yet).
+  and 6; their triangles in the eyes 340K to 172K, and the same in the motion pass; 2.0 ms of the Quest's
+  GPU ([PLAN.md](PLAN.md) "That grid on the Quest 3").
 - They show in mirrors, not in the reflections on the player's car.
 
 `--other-cars <level>,<pixels>`: the most detailed level drawn, and their largest pictures. 0,2048 on a PC; 1,1024 on the

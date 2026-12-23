@@ -706,8 +706,19 @@ triangles in 950 draws a frame: the player's car 334K in 426, the others 251K in
 - The other cars cast from their plainest level instead of the one before: 51K. Their map's texels are 10 cm, and that
   level moves nothing by more than 7 (made ones, at the Quest's detail).
 
-The cabin's picture: 0.27% of its pixels more than 8 of 255 off at 13:15, 0.01% at 17:00, along shadows' edges. The
-Quest's time is not measured yet.
+The cabin's picture: 0.27% of its pixels more than 8 of 255 off at 13:15, 0.01% at 17:00, along shadows' edges.
+
+**That grid on the Quest 3** (2026-12-23; held on the lights, the head still, the GPU at 640 MHz throughout, space warp, TAA over 2x
+MSAA; the app's own time of a frame on the GPU), the car a mod of 713K triangles, each change on top of the last:
+
+| | eyes fixed at 0.94 | fps |
+|---|---|---|
+| as it was | 35.1 ms (again at the end: 35.1) | 28 |
+| the car's lighter model, 349K ([LAUNCHER.md](LAUNCHER.md) "Building LODs") | 32.0 | |
+| the cars' shadows from simpler meshes | 30.8 | |
+| the others' levels at half their distances ([RACE.md](RACE.md) "Full grids") | 28.8 (again: 28.8) | 34 |
+
+With dynamic resolution: 33 fps at 0.62 (its floor, 29.3 ms) before; 36 held at 0.72 (26.1 ms) with all three.
 
 The heaviest stretch of Magione at 72 Hz is the one after the first turn, 150 to 450 m along the AI line, facing the
 pit straight's buildings (`--place <metres>`; `--glide <km/h>` carries the car along the line, for a pass as a driver

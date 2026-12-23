@@ -14,7 +14,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <fcntl.h>
 #include <jni.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -34,8 +36,13 @@ std::vector<std::string> android_arguments(const std::vector<std::string>& given
     const bool launcher = std::find(given.begin(), given.end(), "--launcher") != given.end();
     const std::string log = dir + (launcher ? "/launcher" : "/open-ac");
     std::rename((log + ".log").c_str(), (log + ".prev.log").c_str()); // the last run's kept
-    std::freopen((log + ".log").c_str(), "a", stdout); // (both at its end, so neither writes over the other)
-    std::freopen((log + ".log").c_str(), "a", stderr);
+    // Put over the two in one step each: freopen() closes them first, and another of the app's threads opening a file just
+    // then got 1 or 2 for its own, which Android ends the app for (fdsan, 2026-12-23: seen once).
+    if (const int fd = ::open((log + ".log").c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0660); fd >= 0) {
+        std::fflush(stdout), std::fflush(stderr);
+        ::dup2(fd, STDOUT_FILENO), ::dup2(fd, STDERR_FILENO); // (both at its end, so neither writes over the other)
+        ::close(fd);
+    }
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     std::vector<std::string> args{"open-ac"};
