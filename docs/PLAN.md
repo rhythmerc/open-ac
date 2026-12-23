@@ -696,6 +696,17 @@ GPU ms a frame, the mean and the slowest after the first seconds (the frame has 
 At 160 m the inside of the Eiger's tunnel was sunlit until close; from 300 it is dark as it comes into view. The other cars'
 shadows, with those 24 cars: none 22.8 ms, to 50 m 23.5, to 100 m 23.5.
 
+**What casts, looked at 2026-12-23** (on the PC, tried and not built; the Quest's time not measured). From the back of a
+grid of 24 at Highlands, in a mod of 349K triangles, the shadow maps draw 598K triangles a frame: the player's car 334K,
+the others 251K, the track 13K. Two things bring that to 183K, the cabin's picture as it was (0.26% of its pixels more than 8 of 255 off
+at 13:15, 0.03% at 17:00, all along shadows' edges):
+
+- The other cars cast from their plainest level instead of the one before: 251K to 51K. Their map's texels are 10 cm, and
+  that level moves nothing by more than 7 (made ones, at the Quest's detail).
+- The player's car casts from a copy of each opaque mesh simplified by place alone, nothing moved by more than 3 mm (the
+  map's texels are 2 to 3 mm, read over four): 334K to 119K. 2 mm: 145K of 343K; 5 mm: 110K. Leaving out meshes under 3 cm
+  besides: fewer than 1K more, 36 fewer draws.
+
 The heaviest stretch of Magione at 72 Hz is the one after the first turn, 150 to 450 m along the AI line, facing the
 pit straight's buildings (`--place <metres>`; `--glide <km/h>` carries the car along the line, for a pass as a driver
 sees it): parked at 350 m, 12.9 ms with the GPU 99% busy (the start, 10.5), 414 draws and 0.58M triangles. There,
