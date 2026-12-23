@@ -7,11 +7,34 @@ namespace openac::light {
 
 namespace gr = gt3r::render;
 
-float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahead, float window, float black) {
+namespace {
+// Lights' logarithms and their weights: the mean, and that of the darker half (by weight).
+struct Meter {
+    std::vector<std::pair<float, double>> met;
+    void add(float light, double weight) { met.emplace_back(light, weight); }
+    float mean(float* shade) {
+        double sum = 0, weights = 0;
+        for (const auto& [l, w] : met) sum += w * l, weights += w;
+        if (shade) *shade = 0;
+        if (weights <= 0) return 0;
+        if (shade) {
+            std::sort(met.begin(), met.end());
+            double dark = 0, left = weights / 2;
+            for (size_t i = 0; i < met.size() && left > 0; ++i) dark += std::min(met[i].second, left) * met[i].first, left -= met[i].second;
+            *shade = float(dark / (weights / 2));
+        }
+        return float(sum / weights);
+    }
+};
+} // namespace
+
+float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahead, float window, float black, float* shade) {
+    if (shade) *shade = 0;
     if (side <= 0 || texels.size() < size_t(6 * side * side)) return 0;
     const gr::Vec3 to = gr::normalize(ahead);
     const float reach = std::max(window, 1.0f) * 3.14159265f / 180;
-    double sum = 0, weights = 0;
+    Meter m;
+    m.met.reserve(texels.size());
     for (int f = 0; f < 6; ++f)
         for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x) {
@@ -27,17 +50,19 @@ float metered(const std::vector<gr::Vec3>& texels, int side, const gr::Vec3& ahe
                 const gr::Vec3& c = texels[size_t((f * side + y) * side + x)];
                 const float light = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
                 // (The very dark and what is past white held: a black tunnel mouth or the sun alone does not decide.)
-                sum += w * std::log2(std::clamp(light, black, 1.0f)), weights += w;
+                m.add(std::log2(std::clamp(light, black, 1.0f)), w);
             }
-    return weights > 0 ? float(sum / weights) : 0;
+    return m.mean(shade);
 }
 
 float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4& world_from_clip, const gr::Vec3& eye, const gr::Vec3& ahead,
-                  float window, float black) {
+                  float window, float black, float* shade) {
+    if (shade) *shade = 0;
     if (side <= 0 || texels.size() < size_t(side * side)) return 0;
     const gr::Vec3 to = gr::normalize(ahead);
     const float reach = std::max(window, 1.0f) * 3.14159265f / 180;
-    double sum = 0, weights = 0;
+    Meter m;
+    m.met.reserve(texels.size());
     for (int y = 0; y < side; ++y)
         for (int x = 0; x < side; ++x) {
             const float cx = (float(x) + 0.5f) / float(side) * 2 - 1, cy = 1 - (float(y) + 0.5f) / float(side) * 2;
@@ -47,9 +72,9 @@ float metered_eye(const std::vector<gr::Vec3>& texels, int side, const gr::Mat4&
             const float along = std::clamp(gr::dot(d, to), -1.0f, 1.0f), away = std::acos(along) / reach;
             const double weight = std::exp(-double(away) * away) * std::pow(std::max(along, 0.0f), 3.0f); // (times the texel's solid angle)
             const gr::Vec3& c = texels[size_t(y * side + x)];
-            sum += weight * std::log2(std::clamp(0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z, black, 1.0f)), weights += weight;
+            m.add(std::log2(std::clamp(0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z, black, 1.0f)), weight);
         }
-    return weights > 0 ? float(sum / weights) : 0;
+    return m.mean(shade);
 }
 
 ExposureTuning ExposureTuning::toned(bool filmic) const {
@@ -80,7 +105,10 @@ int ExposureTuning::curves_at(float at_night, bool by_day) const {
     return at_night > 0 || !by_day ? bits(curve) | bits(night.curve) : bits(curve);
 }
 
-float ExposureTuning::toe_let_up(float stops) const { return std::clamp(shade, 0.0f, 1.0f) * std::clamp(stops / kShaded, 0.0f, 1.0f); }
+float ExposureTuning::toe_let_up(float stops, float shade_stops) const {
+    const float further = std::clamp(1 + kFurtherBy * (kShaded - stops), 1.0f, kFurther);
+    return std::clamp(shade, 0.0f, 1.0f) * std::clamp(shade_stops / kShaded, 0.0f, 1.0f) * further;
+}
 
 gr::Vec3 unexposed(const gr::Vec3& shown, float gain, float curve, float toe) {
     if (gain <= 0) return shown;
@@ -125,13 +153,15 @@ void Exposure::step(double seconds, const ExposureTuning& tuning, float by_day, 
     const ExposureTuning::Night& n = tuning.night;
     const float to = by_day * std::clamp((tuning.target - light_) * tuning.strength, -tuning.darkest, tuning.lightest) +
                      by_night * std::clamp((n.target - light_) * n.strength, -n.darkest, n.lightest);
+    const float shade_to = std::clamp((tuning.target - shade_) * tuning.strength, -tuning.darkest, tuning.lightest);
     if (!begun_) {
-        stops_ = to, begun_ = true;
+        stops_ = to, shade_stops_ = shade_to, begun_ = true;
         return;
     }
     // (As an eye: quicker to the light than to the dark.)
     const double time = std::max(double(by_night > by_day ? n.seconds : tuning.seconds), 0.01) * (to < stops_ ? 0.5 : 1.0);
-    stops_ += (to - stops_) * float(1 - std::exp(-std::max(seconds, 0.0) / time));
+    const float share = float(1 - std::exp(-std::max(seconds, 0.0) / time));
+    stops_ += (to - stops_) * share, shade_stops_ += (shade_to - shade_stops_) * share;
 }
 
 } // namespace openac::light

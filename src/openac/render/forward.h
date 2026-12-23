@@ -189,7 +189,7 @@ struct Lighting {
     // bent short of white (0 .. 1, and 2 times which curve; shaders/expose.glsl). The mirrors' picture and the reflection map are kept as lit.
     float exposure = 0, exposure_curve = 0;
     float exposure_hue = 0; // how far ACES's curve keeps the light's hue (light::ExposureTuning::hue)
-    float exposure_toe = 0; // how far its toe is let up, 0 .. 1 (light::ExposureTuning::toe_let_up)
+    float exposure_toe = 0; // how far its toe is let up, 0 .. 3 (light::ExposureTuning::toe_let_up)
     // The clouds' shadows over the ground (null: none drawn), kept by the caller while drawn.
     const CloudShadows* cloud_shadows = nullptr;
     // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.

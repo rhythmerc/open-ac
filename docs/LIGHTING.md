@@ -179,9 +179,12 @@ them is the player's Tonemapping.
   bent as by day. At dusk the toe goes with the day's light. Neutral's white held bends nothing by night unless the night's
   exposure brightens. Other curves not the same by day and night go each by way of none.
 - **ACES's shade** (`--aces-shade <0..1>`, 1; the tab's ACES shade; by day): ACES's toe takes what is under some 5% of the display's light
-  to a third of it or less, which in a wood or on a shaded hill is most of the picture. It is let up as the exposure goes up
-  (`ExposureTuning::toe_let_up`: none where the light ahead is even or bright, whole from 0.8 stops brighter; since the target went to
-  -1.8, a sunlit circuit's in part too): two of the curve's own
+  to a third of it or less, which in a wood or on a shaded hill is most of the picture. It is let up as there is dark ahead
+  (`ExposureTuning::toe_let_up`): by the stops the darker half of the meter's window alone would be given (`Exposure::shade_stops`),
+  none where even that is bright, whole from 0.8; and further, to three times that, where the picture itself is brightened by less
+  than 0.8 stops. (By the exposure's own stops until 2026-12-23: a road into the sun has a
+  bright sky ahead and is brightened little, so the toe came back over the woods beside it, backlit and at their darkest.
+  The Nordschleife at 16:00, 18.8 km round, below 16 of 255 of what is outside the car: 12%, 6% since, 3% with Neutral.) Two of the curve's own
   constants raised (0.0246 to 0.149, 0.238 to 0.420), a middle grey staying. With the target at -3.3, Trento-Bondone at 9:00 from the Audi
   quattro's seat, of the picture below 16 of 255: 56% to 27% in the wood by the top (19% with Neutral), 45 to 23, 51 to 36 at the
   start, 47 to 44 where the way ahead is open sky; Magione by noon as before.

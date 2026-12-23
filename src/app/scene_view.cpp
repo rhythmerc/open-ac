@@ -890,8 +890,8 @@ int run_scene(const SceneOptions& options) {
                             m(stats.by_distance[0]), m(stats.by_distance[1]), m(stats.by_distance[2]), m(stats.by_distance[3]),
                             m(stats.by_size[0]), m(stats.by_size[1]), m(stats.by_size[2]), m(stats.by_size[3]));
                 if (const light::Exposure& e = drive->exposure(); e.met())
-                    std::printf("exposure at the picture: the light %s %.2f, %+.2f stops\n", drive->exposure_by_eyes() ? "the eyes see" : "ahead",
-                                double(e.light()), double(e.stops()));
+                    std::printf("exposure at the picture: the light %s %.2f, its darker half %.2f, %+.2f stops (%+.2f by that half)\n", drive->exposure_by_eyes() ? "the eyes see" : "ahead",
+                                double(e.light()), double(e.shade()), double(e.stops()), double(e.shade_stops()));
             }
             if (sweep.empty() ? !opt.shot.empty() && frame >= opt.shot_frame : swept) {
                 std::string path = swept ? opt.shot + "/" + sweep[size_t(frame / kSweepFrames)].name + ".png" : opt.shot;

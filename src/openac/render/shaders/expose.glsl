@@ -12,7 +12,7 @@
 //   (light::ExposureTuning::punch): the shown colours to a power, their saturation with it; 1 is AgX's known "Punchy" look.
 // ACES bends each channel alone, so a bright red goes orange (its green goes on up where the red has stopped): `hue`, 0 .. 1
 // (light::ExposureTuning::hue), is how far its colour goes back to the light's own hue, its brightest and its least channel kept
-// and the third between them where it was. `toe`, 0 .. 1 (light::ExposureTuning::shade): how far
+// and the third between them where it was. `toe`, 0 .. 3 (light::ExposureTuning::toe_let_up): how far
 // ACES's toe is let up, two of its own constants raised, a middle grey staying where it was. (Its own uniform: packed in one with the
 // hue, taking them apart cost 0.3 ms on the Quest.)
 // The first two go by the brightest channel for the most part (the hue kept), in part each channel alone (the very bright
@@ -52,7 +52,8 @@ mediump vec3 exposed(mediump vec3 c, mediump float gain, mediump float curve, me
         mediump vec3 shown = clamp(film * mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602), 0.0, 1.0);
         const mediump float low = min(was.r, min(was.g, was.b)), range = max(was.r, max(was.g, was.b)) - low;
         const mediump float least = min(shown.r, min(shown.g, shown.b)), most = max(shown.r, max(shown.g, shown.b));
-        if (range > 1e-5) shown = mix(shown, least + (most - least) * vec3((was - low) / range), hue);
+        // (Not in the all but black: under 6e-5 half precision may take the range for 0, and a pixel went bright yellow.)
+        if (range > 1e-4) shown = mix(shown, least + (most - least) * vec3((was - low) / range), hue);
         return mix(c, shown, far);
     }
     if ((kCurves & 3) == 0) return c;

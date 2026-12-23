@@ -1860,7 +1860,7 @@ void Drive::expose() {
     light_.may_curves = curved ? tuning.curves_at(night_, look_.exposure) : 0;
     light_.next_curves = curved ? tuning.curves_at(night_ > 0 ? 0.0f : 1.0f, look_.exposure) : 0;
     light_.exposure_hue = tuning.hue;
-    light_.exposure_toe = exposure_by_day_ > 0 && exposure_.met() ? tuning.toe_let_up(exposure_.stops()) * exposure_by_day_ : 0.0f;
+    light_.exposure_toe = exposure_by_day_ > 0 && exposure_.met() ? tuning.toe_let_up(exposure_.stops(), exposure_.shade_stops()) * exposure_by_day_ : 0.0f;
     light_.exposure = follows && exposure_.met() ? std::exp2(exposure_.stops()) : light_.exposure_curve != 0 ? 1.0f : 0.0f;
 }
 
@@ -1871,11 +1871,15 @@ void Drive::meter_light(render::ForwardRenderer& fr) {
     const bool ahead_known = gr::length(view_ahead_) > 0.5f, by_eyes = e.by_eyes && ahead_known;
     if (int side = 0; fr.take_meter(meter_texels_, side)) {
         const gr::Vec3 way = (e.by_head || by_eyes) && ahead_known ? view_ahead_ : has_car() ? car_heading() : gr::Vec3{0, 0, 1};
-        exposure_.meter(light::metered(meter_texels_, side, way, e.window, black)), metered_eyes_ = false;
+        float shade = 0;
+        const float met = light::metered(meter_texels_, side, way, e.window, black, &shade);
+        exposure_.meter(met, shade), metered_eyes_ = false;
     }
     if (render::ForwardRenderer::EyeMeter from; fr.take_eye_meter(meter_texels_, from)) {
         for (gr::Vec3& c : meter_texels_) c = light::unexposed(c, from.gain, from.curve, from.toe);
-        exposure_.meter(light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window, black)), metered_eyes_ = true;
+        float shade = 0;
+        const float met = light::metered_eye(meter_texels_, fr.kEyeMeterSide, from.world_from_clip, from.eye, view_ahead_, e.window, black, &shade);
+        exposure_.meter(met, shade), metered_eyes_ = true;
     }
     // (Some ten times a second: the exposure takes a second to follow. The eyes' picture where it can be read (in the headset,
     // with TAA), else the map the way the head looks.)

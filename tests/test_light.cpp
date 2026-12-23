@@ -302,25 +302,41 @@ TEST(light_exposure) {
     CHECK(light::metered(sky, kSide, {1, 0.5f, 0}, 20) > light::metered(sky, kSide, {1, -0.5f, 0}, 20) + 1);
     near_to(light::metered(sky, kSide, {1, 0, 0}, 20), light::metered(sky, kSide, {0, 0, -1}, 20), 0.01);
     CHECK(light::metered({}, kSide, {0, 0, 1}, 20) == 0);
+    // Woods under a bright sky, a road into the sun: the mean between them, the darker half the woods' alone. A world of one light: the same.
+    float shade = 0;
+    std::vector<Vec3> into_sun(size_t(6 * kSide * kSide), Vec3{1.0f / 64, 1.0f / 64, 1.0f / 64});
+    for (int f : {0, 1, 4, 5})
+        for (int k = 0; k < kSide * kSide / 2; ++k) into_sun[size_t(f * kSide * kSide + k)] = {1, 1, 1};
+    near_to(light::metered(into_sun, kSide, {0, 0, 1}, 20, light::kBlack, &shade), -3, 0.05);
+    near_to(shade, -6, 0.05);
+    near_to(light::metered(even, kSide, {0, 0, 1}, 20, light::kBlack, &shade), -2, 0.01);
+    near_to(shade, -2, 0.01);
+    // There the toe is let up whole, the exposure little up; not where nothing is dark.
+    light::Exposure road;
+    road.meter(-3, -6), road.step(0.01, {});
+    CHECK(road.stops() < 0.7f && light::ExposureTuning{}.toe_let_up(road.stops(), road.shade_stops()) > 1.5f);
+    light::Exposure snow;
+    snow.meter(-1, -1.8f), snow.step(0.01, {});
+    near_to(light::ExposureTuning{}.toe_let_up(snow.stops(), snow.shade_stops()), 0, 1e-6);
 
     light::ExposureTuning t;
     t.strength = 0.5f, t.target = -4, t.darkest = 1, t.lightest = 1.5f, t.seconds = 1;
     light::Exposure e;
     e.step(1, t);
     CHECK(!e.met() && e.stops() == 0);
-    e.meter(-5), e.step(0.01, t);
+    e.meter(-5, -5), e.step(0.01, t);
     near_to(e.stops(), 0.5, 1e-5); // (the first at once)
-    e.meter(-20), e.step(1, t);
+    e.meter(-20, -20), e.step(1, t);
     near_to(e.stops(), 1.5 - std::exp(-1.0), 1e-4); // two thirds of the way to the most
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), 1.5, 1e-3);
-    e.meter(0);
+    e.meter(0, 0);
     for (int k = 0; k < 100; ++k) e.step(0.1, t);
     near_to(e.stops(), -1, 1e-3);
     // By night its own aim and limits; between the two, both by their shares; neither: back to even.
     t.night = {0.5f, -8, 0.75f, 0.25f, 1, light::ExposureTuning::Curve::None};
     const auto settled = [&](float light, float by_day, float by_night) {
-        e.meter(light);
+        e.meter(light, light);
         for (int k = 0; k < 200; ++k) e.step(0.1, t, by_day, by_night);
         return e.stops();
     };
@@ -353,9 +369,10 @@ TEST(light_exposure) {
     near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
     near_to(film.shader_curve_at(0, false), 0, 1e-6), near_to(film.shader_curve_at(0.5f, false), -1.5, 1e-6);
     CHECK(film.curves_at(0, true) == 4 && film.curves_at(0.5f, true) == (4 | 32) && neutral.curves_at(0, true) == 2 && neutral.curves_at(1, true) == 2);
-    // ACES's toe is let up where the light ahead is dark, never in a sunlit place, a middle grey staying as it is.
-    near_to(t.toe_let_up(-0.5f), 0, 1e-6), near_to(t.toe_let_up(0.4f), 0.5, 1e-6), near_to(t.toe_let_up(1.5f), 1, 1e-6);
-    for (float toe : {0.0f, 0.5f, 1.0f}) near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, 5, toe).y, 0.18, 0.004);
+    // ACES's toe is let up where there is dark ahead, never where there is none, a middle grey staying as it is.
+    near_to(t.toe_let_up(-0.5f, -0.5f), 0, 1e-6), near_to(t.toe_let_up(0.9f, 0.4f), 0.5, 1e-6), near_to(t.toe_let_up(0.8f, 1.5f), 1, 1e-6);
+    near_to(t.toe_let_up(1.5f, 1.75f), 1, 1e-6), near_to(t.toe_let_up(0.6f, 1.5f), 1.9, 1e-5), near_to(t.toe_let_up(-1, 1.5f), 3, 1e-6);
+    for (float toe : {0.0f, 0.5f, 1.0f, 3.0f}) near_to(light::unexposed({0.18f, 0.18f, 0.18f}, 1, 5, toe).y, 0.18, 0.004);
     CHECK(light::unexposed({0.01f, 0.01f, 0.01f}, 1, 5, 1).y < 0.7f * light::unexposed({0.01f, 0.01f, 0.01f}, 1, 5).y);
     light::ExposureTuning by_hand;
     by_hand.night.curve = Curve::None, by_hand.curve = Curve::Agx;

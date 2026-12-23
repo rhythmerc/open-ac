@@ -28,11 +28,13 @@ struct ExposureTuning {
     Curve curve = Curve::Set;
     float punch = 1; // AgX's contrast and saturation, 0 .. 2 by 0.2: 0 its own, 1 its "Punchy" look, more past it
     float hue = 0.8f; // ACES's, by day and night: how far a bright colour keeps its hue (0: as ACES has it, reds going orange; 1: all of it)
-    // How far ACES's toe, which takes the dark to black, is let up where the light ahead is dark (0: never; 1: whole from
-    // kShaded stops brighter): a forest's or a shaded hill's dark is seen into, a sunlit circuit's in part.
+    // How far ACES's toe, which takes the dark to black, is let up where there is dark ahead (0: never; 1: as below). By the
+    // darker half of what is ahead (Exposure::shade_stops), whole from kShaded stops: a forest's or a shaded hill's dark is seen
+    // into. And further, up to kFurther times that, as the picture itself is brightened less than kShaded: a road into the sun has
+    // a bright sky ahead, and the woods beside it at their darkest.
     float shade = 1;
-    static constexpr float kShaded = 0.8f;
-    float toe_let_up(float stops) const; // 0 .. 1, at an exposure
+    static constexpr float kShaded = 0.8f, kFurther = 3, kFurtherBy = 4.5f; // (kFurtherBy: a stop less)
+    float toe_let_up(float stops, float shade_stops) const; // 0 .. kFurther
     // By night (Look::night_exposure, and the curve with it or without): the night's levels are its look, so it is drawn
     // even where they are met alone, a lit place a little darker, and nothing much brighter; slower, for lamps going by.
     struct Night {
@@ -61,28 +63,33 @@ struct ExposureTuning {
 // x `side` each of +x -x +y -y +z -z, rows from the top as the GPU has them; linear light), by the window's weight.
 // The very dark counts as `black`: a tunnel's mouth does not decide by day (kBlack), and by night the lit and the unlit still differ.
 inline constexpr float kBlack = 0.0005f, kNightBlack = 0.00003f;
-float metered(const std::vector<gt3r::render::Vec3>& texels, int side, const gt3r::render::Vec3& ahead, float window, float black = kBlack);
+// `shade`, when given: the same of the window's darker half alone.
+float metered(const std::vector<gt3r::render::Vec3>& texels, int side, const gt3r::render::Vec3& ahead, float window, float black = kBlack,
+              float* shade = nullptr);
 
 // The same of a picture one eye saw: `side` x `side` texels, rows from the top, linear light as shown (after unexposed), seen
 // from `eye` through `world_from_clip`; the window about `ahead`, the way the head looks.
 float metered_eye(const std::vector<gt3r::render::Vec3>& texels, int side, const gt3r::render::Mat4& world_from_clip,
-                  const gt3r::render::Vec3& eye, const gt3r::render::Vec3& ahead, float window, float black = kBlack);
+                  const gt3r::render::Vec3& eye, const gt3r::render::Vec3& ahead, float window, float black = kBlack, float* shade = nullptr);
 // The light that render/shaders/expose.glsl's exposed(light, gain, curve) shows as `shown`: so that the eyes' picture tells
 // the world's light and not the exposure's own. What the curve cut off at white is met as the least that would be.
 gt3r::render::Vec3 unexposed(const gt3r::render::Vec3& shown, float gain, float curve, float toe = 0);
 
 class Exposure {
 public:
-    void meter(float log2_light) { light_ = log2_light, met_ = true; }
+    void meter(float log2_light, float log2_shade) { light_ = log2_light, shade_ = log2_shade, met_ = true; }
     // Follows the last light met, `seconds` on; the first at once. `by_day`, `by_night`: how much each counts (0: off, or
     // not its time; the two at most 1 together).
     void step(double seconds, const ExposureTuning& tuning, float by_day = 1, float by_night = 0);
     float stops() const { return stops_; }
+    // The day's stops were all as dark as the darker half of what is ahead (ExposureTuning::toe_let_up).
+    float shade_stops() const { return shade_stops_; }
     float light() const { return light_; } // the last met
+    float shade() const { return shade_; }
     bool met() const { return met_; }
 
 private:
-    float light_ = 0, stops_ = 0;
+    float light_ = 0, shade_ = 0, stops_ = 0, shade_stops_ = 0;
     bool met_ = false, begun_ = false;
 };
 
