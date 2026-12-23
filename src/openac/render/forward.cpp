@@ -2486,6 +2486,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                     }
                     SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
                     if (stats) ++stats->shadow_draws, stats->shadow_triangles += p.index_count / 3;
+                    tally_.add(Tally::Shadows, item, p.index_count / 3);
                 }
             }
         }
@@ -3278,6 +3279,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, rippling_bound_ ? sizeof(fu) : Uint32(offsetof(FragmentUniforms, glints)));
         const Uint32 count = q.run_count ? q.run_count : p.index_count; // (joined: the meshes after it too)
         SDL_DrawGPUIndexedPrimitives(pass, count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
+        tally_.add(into == Cube ? Tally::Reflection : into == MirrorPicture ? Tally::Mirrors : Tally::Eyes, *q.item, count / 3);
         if (stats) {
             ++stats->draws, stats->triangles += count / 3;
             if (!cube) {
@@ -3424,6 +3426,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (held.textured) SDL_BindGPUFragmentSamplers(pass, 0, &held.tb, 1);
                 SDL_PushGPUFragmentUniformData(cmd, 0, held.params, sizeof(held.params));
                 SDL_DrawGPUIndexedPrimitives(pass, held.count, 1, held.first, held.vertex_offset, 0);
+                tally_.add(Tally::Motion, item, held.count / 3);
                 held.open = false;
             };
             const bool may_join = join_draws_ && !item.moves && !item.travels;

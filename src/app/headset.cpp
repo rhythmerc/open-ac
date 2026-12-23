@@ -1810,6 +1810,19 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                             opt.lights_draw > 0 ? (", the eyes' by the draw, " + std::to_string(opt.lights_draw) + " at most").c_str() : "");
                 }
                 if (const std::string cars = scene.cars_shown(); !cars.empty()) SDL_Log("headset: cars %s", cars.c_str());
+                {
+                    // What each pass draws, by whose it is, thousands of triangles (and draws) a frame.
+                    const render::ForwardRenderer::Tally t = fr.take_tally();
+                    static constexpr const char* kPass[] = {"eyes", "motion", "shadows", "mirrors", "reflection"};
+                    std::string each;
+                    for (int k = 0; k < t.kPasses; ++k) {
+                        char one[128];
+                        std::snprintf(one, sizeof one, "%s%s %.0f %.0f %.0f (%.0f %.0f %.0f)", k ? "; " : "", kPass[k], double(t.triangles[k][0]) / d / 1e3,
+                                      double(t.triangles[k][1]) / d / 1e3, double(t.triangles[k][2]) / d / 1e3, t.draws[k][0] / d, t.draws[k][1] / d, t.draws[k][2] / d);
+                        each += one;
+                    }
+                    SDL_Log("headset: thousand triangles (draws), own car, other cars, track: %s", each.c_str());
+                }
                 if (opt.lights_cull_draws)
                     SDL_Log("headset: draws without the lights' code %.0f, with them %.0f (the eyes' opaque and cut-out)", win.unlit_draws / d,
                             win.lit_draws / d);

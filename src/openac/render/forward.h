@@ -391,6 +391,23 @@ public:
         int mirror_draws = 0;                    // into the mirrors' pictures
         long long mirror_triangles = 0;
     };
+    // What each pass drew since the last take_tally(), by whose it is: the player's car (and what else moves with the eyes),
+    // the other cars (Item::travels), the world. Two eyes drawn at once count once. For the headset's log.
+    struct Tally {
+        enum Pass { Eyes, Motion, Shadows, Mirrors, Reflection, kPasses };
+        enum Whose { Own, Others, World, kWhose };
+        long long triangles[kPasses][kWhose] = {};
+        int draws[kPasses][kWhose] = {};
+        void add(Pass pass, const Item& item, long long count) {
+            const Whose w = item.travels ? Others : item.moves ? Own : World;
+            triangles[pass][w] += count, ++draws[pass][w];
+        }
+    };
+    Tally take_tally() {
+        const Tally t = tally_;
+        tally_ = {};
+        return t;
+    }
     // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first,
     // and none after a call while the sun gives no light (ShadowOptions::skip_dark).
@@ -754,6 +771,7 @@ private:
         gr::Vec3 right, up, l;
         float cx, cy, half, top, range;
     };
+    Tally tally_;
     enum class Of { Track, Moving, Travelling };
     static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
     ReachRule shadow_reach_; // the views' (Views::reach) the shadows are cast for
