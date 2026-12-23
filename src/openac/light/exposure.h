@@ -17,8 +17,8 @@ struct ExposureTuning {
     float darkest = 1, lightest = 1.75f; // the most stops down and up
     float window = 25;               // the window's reach about the way ahead, degrees (its weight a third there)
     float seconds = 1.2f;            // about how long it takes to follow (two thirds of the way); half that to a brighter place
-    bool by_head = false;            // the window about the way the head looks, not the way the car points
-    bool by_eyes = true;             // met in the eyes' own picture, the cabin and all, about the way the head looks (not the reflection map)
+    bool by_head = true;            // the window about the way the head looks, not the way the car points
+    bool by_eyes = false;            // met in the eyes' own picture, the cabin and all, about the way the head looks (not the reflection map)
     // How the brightest is bent short of white (render/shaders/expose.glsl): from 0.6 up, white at 4; the same with what was
     // white held white; or a film-like curve over the whole picture, ACES's or AgX's; or ACES's without its toe, which would take the
     // night's dark to black (AcesNight). Set: the player's Tonemapping's (toned()); None: what is past white cut off.
@@ -31,7 +31,7 @@ struct ExposureTuning {
     // By night (Look::night_exposure, and the curve with it or without): the night's levels are its look, so it is drawn
     // even where they are met alone, a lit place a little darker, and nothing much brighter; slower, for lamps going by.
     struct Night {
-        float strength = 0.25f, target = -10.5f; // (even at an unlit circuit from the seat, the headlamps on)
+        float strength = 0.25f, target = -8.5f; // (even at an unlit circuit, the headlamps on, met in the map)
         float darkest = 1, lightest = 0.5f;
         float seconds = 2.5f;
         Curve curve = Curve::Set;

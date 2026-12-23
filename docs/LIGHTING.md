@@ -138,14 +138,14 @@ Two switches in linear light, by day (both fade out as night comes on, whose lev
 night" below): Follow the light, Enhanced's since 2026-12-22, and Hard sun, by hand. The debug panel's Exposure tab; the curve with
 them is the player's Tonemapping.
 
-- **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`; what it meets the light in is a choice: `eyes` below is
-  the default since 2026-12-22, judged best in the headset; this is `car`'s): the eyes' picture drawn brighter where the world
+- **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`; what it meets the light in is a choice:
+  the reflection map the way the head looks, `head`, the default since 2026-12-22. `eyes` was for a day: a cabin that fills much of the view had the
+  world outside drawn too bright, at Magione by noon from the M4's seat +0.84 stops where the map gives -0.22): the eyes' picture drawn brighter where the world
   ahead is dark (a forest, under a roof, an overcast) and a little darker where it is bright. The light is met in the
   reflection map, which has the world about the car without the car itself: a dark cabin does not count, so the road
-  outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the car
-  points counts (a weight of a third 25 degrees from it), not the head's way: a look to the side changes nothing
-  (`--exposure-by head`, the panel's Follows: the way the head looks instead, to compare; still the world without the car,
-  so a look down at the floor meets the road under it). `--exposure-by eyes` (the panel's Meters: Eyes) meets it in what the
+  outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the head
+  looks counts (a weight of a third 25 degrees from it); a look down at the floor meets the road under it, not the floor.
+  `--exposure-by car` (the panel's Follows): the way the car points instead, a look to the side changing nothing. `--exposure-by eyes` (the panel's Meters: Eyes) meets it in what the
   left eye sees instead, the cabin too, in the window about the way the head looks: the eyes' picture taken down to 32 x 32
   and its own exposure and curve undone (`light::unexposed`), so that it does not follow itself. In the headset that needs
   TAA (the runtime's own picture cannot be read); without, the map is met the way the head looks. The
@@ -169,8 +169,8 @@ them is the player's Tonemapping.
 - **The ambient light with it** (the tab's Ambient): 0.5 of the weather's by day while the exposure follows, 0.15 without ("Levels
   by hand"): what a lighter shade adds, the exposure takes back.
 - **By night** (the tab's Night): its own. `--night-exposure on | off` follows the light, `--night-exposure-tuning
-  <strength>,<even at>,<darkest>,<lightest>,<seconds>` (0.25,-10.5,1,0.5,2.5): the night's levels are its look, so an unlit circuit
-  from the seat is even (the eyes meet -10.5 there, the headlamps on; a forest -12.8, a street lit by lamps -5 to -2), a lit place
+  <strength>,<even at>,<darkest>,<lightest>,<seconds>` (0.25,-8.5,1,0.5,2.5): the night's levels are its look, so an unlit circuit
+  is even (the map has -8.6 there, the headlamps on; a forest -10.8, a car park lit by lamps -2.3; the eyes about 2 less each, the cabin with them), a lit place
   drawn up to a stop darker, nothing over half a stop brighter, and slower than by day for the lamps going by. `--night-curve off |
   soft | white | aces | agx | aces-night`, with it or without, the Tonemapping's by default. ACES's own takes all that would show
   below 16 of 255 to black, which is most of a night: at Magione from the seat 85% of the picture, 24% without. `aces-night` (the panel's No

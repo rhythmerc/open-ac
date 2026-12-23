@@ -345,9 +345,9 @@ TEST(light_exposure) {
     t.night.curve = Curve::None;
     CHECK(t.curves_at(1, true, true) == 16 && t.curves_at(1, true, false) == 0);
     t = {};
-    // The eyes, and the player's Tonemapping's curves unless chosen: Filmic's ACES, its toe gone as the night comes; Neutral's
+    // The reflection map the way the head looks, and the player's Tonemapping's curves unless chosen: Filmic's ACES, its toe gone as the night comes; Neutral's
     // white held, no shader's work in a whole night that brightens nothing.
-    CHECK(!t.by_head && t.by_eyes && t.night.curve == Curve::Set && t.curve == Curve::Set);
+    CHECK(t.by_head && !t.by_eyes && t.night.curve == Curve::Set && t.curve == Curve::Set);
     const light::ExposureTuning film = t.toned(true), neutral = t.toned(false);
     CHECK(film.curve == Curve::Aces && film.night.curve == Curve::AcesNight && neutral.curve == Curve::White && neutral.night.curve == Curve::White);
     near_to(film.shader_curve_at(0, true), 5, 1e-6), near_to(film.shader_curve_at(0.25f, true), -3.25, 1e-6), near_to(film.shader_curve_at(1, true), -4, 1e-6);
