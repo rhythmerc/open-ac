@@ -462,7 +462,6 @@ int run_scene(const SceneOptions& options) {
             renderer->set_lights_draw(opt.lights_draw);
             renderer->set_join_draws(opt.join_draws);
             renderer->set_grass(opt.grass);
-            renderer->set_shaders_at_once(!opt.shot.empty());
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)

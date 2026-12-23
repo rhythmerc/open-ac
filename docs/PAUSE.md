@@ -135,9 +135,7 @@ They apply at once, behind the screen.
   as Assetto Corsa does, Enhanced with open-ac's lighting (docs/LIGHTING.md "The switches": linear light, CSP's configs,
   headlamps, steady reflections, lamps on cars). It changes those switches alone (`light::Look::set_lighting`): the
   weather's clouds and rain are the weather's (the launcher's Mode, free roam's Weather), so it still rains under Vanilla
-  lighting. Under Picture on a PC, View on the headset (no Picture tab there); in a drive it comes
-  when its shaders are made, some seconds later on the Quest, the drive going on in the last lighting (`Drive::take_coming_look`,
-  `ForwardRenderer::prepare_switches`: a thread of their own; before 2026-12-22 the drive stood still so long). Shown as Enhanced while
+  lighting. Under Picture on a PC, View on the headset (no Picture tab there); at once in a drive. Shown as Enhanced while
   any of its switches is on (a mixture from the debug panel or the arguments, kept until it is changed). Kept as
   `"lighting"` in `settings.json`, as the look's lines in the Quest's `args.txt`; `--preset` after it wins (the baseline's vanilla).
 - **Tonemapping** (2026-12-22; Filmic by default): how Enhanced lighting bends the bright into what the display shows

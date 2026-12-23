@@ -88,7 +88,6 @@
 
 #include <cstddef>
 #include <cstdio>
-#include <utility>
 #include <algorithm>
 #include <cstring>
 #include <functional>
@@ -443,7 +442,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         eye_shaders_ = compiled;
     }
     EyeSet first_set;
-    make_eye_set(first_set, eye_shaders_, target_);
+    make_eye_set(first_set, target.samples);
     swap_eye_set(first_set); // (first: none)
     if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
@@ -1820,92 +1819,46 @@ void ForwardRenderer::release_eye_shaders(EyeShaders& shaders) {
         if (sh) SDL_ReleaseGPUShader(d, sh), sh = nullptr;
 }
 
-void ForwardRenderer::begin_coming(const ShaderSwitches& s) {
-    coming_ = std::make_unique<ComingEyes>();
-    ComingEyes* c = coming_.get();
-    c->switches = s, c->target = target_, c->begun = SDL_GetTicksNS();
-    c->spare_samples = spare_.made ? spare_.samples : target_.samples;
-    // (It reads nothing a frame changes: its own copies, the context's device and eye_vs_; SDL makes shaders and pipelines on any thread.)
-    c->thread = std::thread([this, c] {
-        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
-        c->ok = make_eye_shaders(c->switches, c->shaders) && make_eye_set(c->set, c->shaders, c->target, &c->stop);
-        if (!c->ok && !c->stop) LOG_WARN("forward renderer: the eyes' shaders for other switches cannot be made: %s", SDL_GetError());
-        if (c->ok && c->spare_samples != c->target.samples) {
-            Target other = c->target;
-            other.samples = c->spare_samples;
-            make_eye_set(c->spare, c->shaders, other, &c->stop); // (not made: made when wanted, as ever)
-        }
-        c->done = true;
-    });
-}
-
-void ForwardRenderer::drop_coming() {
-    if (!coming_) return;
-    coming_->stop = true;
-    if (coming_->thread.joinable()) coming_->thread.join();
-    release_eye_set(coming_->set), release_eye_set(coming_->spare), release_eye_shaders(coming_->shaders);
-    coming_.reset();
-}
-
-bool ForwardRenderer::prepare_switches(const ShaderSwitches& s) {
-    asked_ = s;
-    if (s == switches_ || !eye_vs_ || failed_ == s) return true;
-    if (coming_) {
-        const bool wanted = coming_->switches == s && coming_->target.samples == target_.samples;
-        if (!wanted) coming_->stop = true;
-        if (!coming_->done) return false;
-        if (wanted && coming_->ok) return true;
-        if (wanted) failed_ = s;
-        drop_coming();
-        if (failed_ == s) return true;
-    }
-    begin_coming(s);
-    return false;
-}
-
 bool ForwardRenderer::specialize(const ShaderSwitches& s) {
-    const auto asked = std::exchange(asked_, std::nullopt);
     if (s == switches_ || !eye_vs_) return true;
-    if (failed_ == s) return false;
-    const bool now = at_once_ || s.linear != switches_.linear;
-    if (!now && asked && *asked != s) return true; // (others are coming, with all of this frame's to be made after)
-    const bool ready = prepare_switches(s);
-    if (!ready) {
-        if (!now) return true;
-        while (!prepare_switches(s)) coming_->thread.join(); // (another set's first, stopped)
+    EyeShaders next;
+    if (!make_eye_shaders(s, next)) {
+        release_eye_shaders(next);
+        LOG_WARN("forward renderer: the eyes' shaders for other switches cannot be made: %s", SDL_GetError());
+        return false;
     }
-    asked_.reset();
-    if (failed_ == s) return false;
-    if (coming_->thread.joinable()) coming_->thread.join();
-    std::swap(eye_shaders_, coming_->shaders);
-    swap_eye_set(coming_->set);
-    std::swap(spare_, coming_->spare);
-    const double ms = double(SDL_GetTicksNS() - coming_->begun) * 1e-6;
-    drop_coming(); // (now the last ones: released when the frames drawn with them are done)
-    switches_ = s, failed_.reset();
+    std::swap(eye_shaders_, next);
+    EyeSet set;
+    if (!make_eye_set(set, target_.samples)) {
+        release_eye_set(set);
+        std::swap(eye_shaders_, next);
+        release_eye_shaders(next);
+        LOG_WARN("forward renderer: the eyes' pipelines for other switches cannot be made: %s", SDL_GetError());
+        return false;
+    }
+    swap_eye_set(set);
+    release_eye_set(set);    // (the last ones: released when the frames drawn with them are done)
+    release_eye_set(spare_); // (another count of samples': made again from these when wanted)
+    release_eye_shaders(next);
+    switches_ = s;
     log_switches(s);
-    std::printf("  in %.0f ms, %s\n", ms, ready ? "beside the frames" : "the frame waiting");
     return true;
 }
 
-bool ForwardRenderer::make_eye_set(EyeSet& set, const EyeShaders& shaders, const Target& target, const std::atomic<bool>* stop) {
+bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
     release_eye_set(set);
-    const PipelineTarget pt{target.color, target.depth, target.samples, target.views, target.density_map, false};
-    const auto stopped = [&] { return stop && *stop; };
-    const auto mesh_pipeline = [&](SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t) -> SDL_GPUGraphicsPipeline* {
-        return stopped() ? nullptr : this->mesh_pipeline(vs, fs, kind, t);
-    };
+    const PipelineTarget pt{target_.color, target_.depth, samples, target_.views, target_.density_map, false};
     PipelineTarget marked = pt;
     marked.keep_alpha = true;
     for (int e = 0; e < kEyeLights; ++e) {
         EyePipelines& p = set.eyes[e];
-        SDL_GPUShader *opaque = shaders.fs[e][0], *cut = shaders.fs[e][1];
+        SDL_GPUShader *opaque = eye_shaders_.fs[e][0], *cut = eye_shaders_.fs[e][1];
         p.opaque = mesh_pipeline(eye_vs_, opaque, Opaque, pt);
         p.cutout = mesh_pipeline(eye_vs_, cut, Cutout, pt);
         p.blended = mesh_pipeline(eye_vs_, cut, Blended, pt);
         p.cutout_marked = mesh_pipeline(eye_vs_, cut, Cutout, marked);
         p.blended_marked = mesh_pipeline(eye_vs_, cut, Blended, marked);
-        if (shaders.ripples[e]) p.rippling = mesh_pipeline(eye_vs_, shaders.ripples[e], Opaque, pt);
+        if (eye_shaders_.ripples[e]) p.rippling = mesh_pipeline(eye_vs_, eye_shaders_.ripples[e], Opaque, pt);
         const auto five = [&](EyePipelines::Five& f, SDL_GPUShader* op, SDL_GPUShader* cu) {
             if (!op || !cu) return;
             f.opaque = mesh_pipeline(eye_vs_, op, Opaque, pt);
@@ -1914,19 +1867,18 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, const EyeShaders& shaders, const
             f.cutout_marked = mesh_pipeline(eye_vs_, cu, Cutout, marked);
             f.blended_marked = mesh_pipeline(eye_vs_, cu, Blended, marked);
         };
-        five(p.car, shaders.car[e][0], shaders.car[e][1]);
+        five(p.car, eye_shaders_.car[e][0], eye_shaders_.car[e][1]);
         if (e == LowLights)
-            five(p.ground, shaders.ground[0], shaders.ground[1]), five(p.whole, shaders.whole[0], shaders.whole[1]);
+            five(p.ground, eye_shaders_.ground[0], eye_shaders_.ground[1]), five(p.whole, eye_shaders_.whole[0], eye_shaders_.whole[1]);
     }
-    if (stopped()) return false;
     set.sky = sky_pipeline(pt);
     set.rain = rain_pipeline(pt, false);
     set.bolt = bolt_pipeline(pt);
     set.splash = rain_pipeline(pt, true);
     set.windscreen = windscreen_pipeline(pt);
-    set.samples = target.samples;
+    set.samples = samples;
     const EyePipelines& e = set.eyes[TileLights];
-    set.made = !stopped() && e.opaque && e.cutout && e.blended;
+    set.made = e.opaque && e.cutout && e.blended;
     return set.made;
 }
 
@@ -1954,9 +1906,7 @@ void ForwardRenderer::swap_eye_set(EyeSet& set) {
 
 bool ForwardRenderer::prepare_samples(SDL_GPUSampleCount samples) {
     if (samples == target_.samples || (spare_.made && spare_.samples == samples)) return true;
-    Target other = target_;
-    other.samples = samples;
-    return eye_vs_ && make_eye_set(spare_, eye_shaders_, other);
+    return eye_vs_ && make_eye_set(spare_, samples);
 }
 
 bool ForwardRenderer::use_samples(SDL_GPUSampleCount samples) {
@@ -1968,7 +1918,6 @@ bool ForwardRenderer::use_samples(SDL_GPUSampleCount samples) {
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
-    drop_coming(); // (stopped: at most the pipeline being made is waited for)
     if (black_) SDL_ReleaseGPUTexture(d, black_);
     if (wet_blank_) SDL_ReleaseGPUTexture(d, wet_blank_);
     release_eye_set(spare_);

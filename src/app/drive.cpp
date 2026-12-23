@@ -2001,7 +2001,6 @@ void Drive::set_made_rain(float intensity) {
     if (!made_from_) return;
     made_rain_ = std::clamp(intensity, 0.0f, 1.0f);
     look_.rain = look_.rain || made_rain_ > 0;
-    if (coming_look_) coming_look_->rain = look_.rain;
     remake_weather();
 }
 
@@ -2491,7 +2490,6 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
 }
 
 void Drive::draw_cover(render::ForwardRenderer& fr) {
-    take_coming_look(fr);
     meter_light(fr);
     // The same grid as the collision's rays (cast_rain_cover), its heights from 100 m under the eyes to 40 m over them.
     constexpr int kSide = render::RainDrops::kCover;
@@ -2965,28 +2963,7 @@ void Drive::update_csp(double seconds) {
 }
 
 void Drive::set_look(const light::Look& look) {
-    // Linear light and AC's display space are other shaders (render::ShaderSwitches::linear): the look is taken when they are
-    // made, the drive going on in the last one (take_coming_look).
-    coming_look_.reset();
-    if (drawn_ && look.linear != look_.linear) {
-        coming_look_ = look;
-        return;
-    }
     look_ = look;
-    relight();
-}
-
-void Drive::take_coming_look(render::ForwardRenderer& fr) {
-    drawn_ = true;
-    if (!coming_look_) return;
-    // What it will be lit by, as far as the shaders go (relight, shade_sun).
-    const light::Look& l = *coming_look_;
-    render::Lighting to = light_;
-    to.linear = l.linear, to.exposure = 0, to.may_curves = l.linear && weather_ ? light_levels_.exposure.curves_needed() : 0;
-    to.may_wet = l.raining() && (l.wet || l.car_wet), to.may_haze = weather_ && l.sun_haze, to.sun_haze = 0;
-    if (!fr.prepare_switches(fr.switches_for(to))) return;
-    look_ = *coming_look_;
-    coming_look_.reset();
     relight();
 }
 
@@ -3007,7 +2984,6 @@ light::Look::Headlamps Drive::switch_headlamps() {
     const light::DriverLamps now = light::next({own_lights_on(), look_.headlamps});
     own_lights_ = now.lit;
     look_.headlamps = now.beams; // (read by look_from alone: nothing to light again)
-    if (coming_look_) coming_look_->headlamps = now.beams;
     place_parts();               // (the lamps' glow)
     return light::shown(now);
 }
