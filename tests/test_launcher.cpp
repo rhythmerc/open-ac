@@ -1343,3 +1343,24 @@ TEST(launcher_leaves_out_layouts_without_starts) {
     u.view->set_library(read_library(c.generic_string()), s), u.settle();
     CHECK(u.view->session().layout == "gp");
 }
+
+TEST(custom_preferences_independent_cars) {
+    const auto file = (gt3r::test::temp_dir("custom-car-preferences") / "prefs.json").string();
+    SavedPreferences p;
+    CHECK(car_assists(p, "w17") == CarAssists{});
+    p.cars["w17"] = {openac::sim::Aid::On, 2, 35};
+    p.cars["c42"] = {openac::sim::Aid::Factory, 6, 80};
+    p.downloaded_only = true;
+    CHECK(write_preferences(file, p));
+    auto again = read_preferences(file);
+    CHECK(again.downloaded_only);
+    CHECK(car_assists(again, "w17") == p.cars["w17"]);
+    CHECK(car_assists(again, "c42") == p.cars["c42"]);
+    CHECK(car_assists(again, "new_car") == CarAssists{});
+    again.cars["w17"] = {};
+    CHECK(write_preferences(file, again));
+    auto reset = read_preferences(file);
+    CHECK(car_assists(reset, "w17") == CarAssists{});
+    CHECK(car_assists(reset, "c42") == p.cars["c42"]);
+    CHECK(reset.downloaded_only);
+}

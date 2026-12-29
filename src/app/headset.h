@@ -194,6 +194,25 @@ struct HeadsetOptions {
     std::function<void()> leave;
 };
 
+// Effective public Quest release defaults, from args_file.cpp plus the original
+// main.cpp reflection override and release-only recording policy.
+inline HeadsetOptions quest_defaults() {
+    HeadsetOptions h;
+    h.taa = true; h.msaa = 2; h.render_scale = 1;
+    h.reflection_size = 256; h.dynamic_resolution = true; h.space_warp = true;
+    h.record_races = false;
+    return h;
+}
+void reset_quest_section(HeadsetOptions& h, const std::string& key);
+
+// Argument round-trip for the diagnostic HUD (default remains off).
+inline bool read_debug_hud_arg(const std::string& arg, bool& enabled) {
+    if (arg == "--debug-hud") enabled = true;
+    else if (arg == "--no-debug-hud") enabled = false;
+    else return false;
+    return true;
+}
+
 // The settings the pause screen shows as these options; and what changed on it, from `before` to `after`, put into the
 // options (the rest, set finer in the debug panel, left alone).
 launcher::PlayerSettings player_settings(const HeadsetOptions& o);

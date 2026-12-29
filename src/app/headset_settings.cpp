@@ -17,6 +17,21 @@ int percent(bool on, std::initializer_list<float> strengths) {
 
 } // namespace
 
+void reset_quest_section(HeadsetOptions& h, const std::string& key) {
+    const auto d = quest_defaults();
+    if (key == "reset_view") {
+        h.hud = d.hud; h.mirrors = d.mirrors; h.mirror_perspective = d.mirror_perspective;
+        h.mirror_stereo = d.mirror_stereo; h.tutorial_always = d.tutorial_always;
+    } else if (key == "reset_picture") {
+        h.grass = d.grass; h.taa_sharpen = d.taa_sharpen; h.taa_sharpen_by_size = d.taa_sharpen_by_size;
+        h.dynamic_resolution = d.dynamic_resolution; h.dynamic_least = d.dynamic_least;
+        h.space_warp = d.space_warp; h.half_rate = d.half_rate; h.dynamic_hold = d.dynamic_hold;
+    } else if (key == "reset_wheel") {
+        h.wheel_degrees = d.wheel_degrees; h.haptics = d.haptics;
+        h.steer_push_hz = d.steer_push_hz; h.other_hand = d.other_hand;
+    }
+}
+
 PlayerSettings player_settings(const HeadsetOptions& o) {
     PlayerSettings s;
     s.in_car = true, s.hud = o.hud, s.tutorial = o.tutorial_always;

@@ -5,6 +5,7 @@
 #include "openac/launcher/library.h"
 
 #include <string>
+#include <map>
 #include <vector>
 
 namespace openac::launcher {
@@ -12,6 +13,9 @@ namespace openac::launcher {
 struct Session {
     std::string folder; // where the game is installed; "" until it is known
     std::string car, skin, track, layout; // folders' names
+    std::map<std::string, std::string> skins_by_car, layouts_by_track;
+    std::string car_query, track_query, car_kind = "all", car_brand = "all", track_country = "all";
+    bool operator==(const Session&) const = default;
     std::string mode = "hotlap"; // or "race", "freeroam"
     // The weather (docs/LIGHTING.md "The Enhanced weather"): "enhanced", made from the three below, or "vanilla", one
     // of the game's by name (`weather`).

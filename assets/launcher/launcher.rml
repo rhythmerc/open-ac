@@ -226,6 +226,7 @@
 
 <main id="mode" data-if="screen == 'mode'" data-class-locked="ol_locked">
 	<section class="stage">
+		<div class="mode-reset" data-if="!ol_locked"><button class="link" data-event-click="set('reset_session', '')">Reset to default</button></div>
 		<div class="mode-cards"><button class="mode-card" data-for="m : modes" data-class-on="m.id == mode" data-event-click="pick_mode(m.id)">
 			<div class="mc-head"><line-icon data-attr-name="m.id"/><p class="mc-name">{{m.name}}</p></div>
 			<p class="mc-line">{{m.note}}</p>
@@ -486,6 +487,7 @@
 			<button class="word" data-class-on="set_tab == 'general'" data-event-click="set_tab('general')"><p class="keep">General</p><p class="show">General</p></button>
 		</div>
 		<div class="set-tab" data-if="set_tab == 'view'">
+            <div class="setting"><div class="what"><p>Saved globally</p><p class="about">Changes saved automatically</p></div><div class="choice"><button class="word" data-event-click="set('reset_view', '')"><p class="keep">Reset to default</p><p class="show">Reset to default</p></button></div></div>
 			<div class="setting" data-if="!headset"><div class="what"><p>Camera</p></div><div class="choice">
 				<button class="word" data-class-on="s_in_car" data-event-click="set('camera', 'car')"><p class="keep">In the car</p><p class="show">In the car</p></button>
 				<button class="word" data-class-on="!s_in_car" data-event-click="set('camera', 'behind')"><p class="keep">Behind</p><p class="show">Behind</p></button>
@@ -513,6 +515,7 @@
 			</div></div>
 		</div>
 		<div class="set-tab" data-if="set_tab == 'assists'">
+            <div class="setting"><div class="what"><p>Per-car setup</p><p class="about">Individually saved for each car</p></div><div class="choice"><button class="word" data-event-click="set('reset_assists', '')"><p class="keep">Reset to default</p><p class="show">Reset to default</p></button></div></div>
 			<div class="setting"><div class="what"><p>Transmission</p></div><div class="choice">
 				<button class="word" data-class-on="!s_manual" data-event-click="set('transmission', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
 				<button class="word" data-class-on="s_manual" data-event-click="set('transmission', 'manual')"><p class="keep">Manual</p><p class="show">Manual</p></button>
@@ -527,10 +530,15 @@
 				<button class="word" data-class-on="s_tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
 				<button class="word" data-class-on="s_tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
-			<div class="setting slim"><div class="what"><p>Stick Steering Assist</p><p class="about">Steadier in a slide, higher</p></div>
+			<div class="setting slim"><div class="what"><p>TC intensity</p><p class="about">Per car · 0: original; 1–7: intervention</p></div>
+                <div class="gauge"><gauge-ticks min="0" max="7" data-attr-at="s_tc_level"/><input type="range" min="0" max="7" step="1" data-value="s_tc_level"/></div><p class="value">{{s_tc_level}}</p></div>
+            <div class="setting slim"><div class="what"><p>Stability control (experimental)</p><p class="about">Per car · individual wheel braking</p></div>
+                <div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stability"/><input type="range" min="0" max="100" step="5" data-value="s_stability"/></div><p class="value">{{s_stability}}%</p></div>
+            <div class="setting slim"><div class="what"><p>Stick Steering Assist</p><p class="about">Steadier in a slide, higher</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick"/><input type="range" min="0" max="100" step="10" data-value="s_stick"/></div><p class="value">{{s_stick}}%</p></div>
 		</div>
 		<div class="set-tab" data-if="set_tab == 'picture'">
+            <div class="setting"><div class="what"><p>Saved globally</p><p class="about">Changes saved automatically</p></div><div class="choice"><button class="word" data-event-click="set('reset_picture', '')"><p class="keep">Reset to default</p><p class="show">Reset to default</p></button></div></div>
 			<div class="setting" data-if="!headset"><div class="what"><p>Lighting</p><p class="about">Vanilla: as Assetto Corsa draws it</p></div><div class="choice">
 				<button class="word" data-class-on="!s_lit" data-event-click="set('lighting', 'vanilla')"><p class="keep">Vanilla</p><p class="show">Vanilla</p></button>
 				<button class="word" data-class-on="s_lit" data-event-click="set('lighting', 'enhanced')"><p class="keep">Enhanced</p><p class="show">Enhanced</p></button>
@@ -580,6 +588,7 @@
 			</div></div>
 		</div>
 		<div class="set-tab" data-if="set_tab == 'wheel'">
+            <div class="setting"><div class="what"><p>Saved globally</p><p class="about">Changes saved automatically</p></div><div class="choice"><button class="word" data-event-click="set('reset_wheel', '')"><p class="keep">Reset to default</p><p class="show">Reset to default</p></button></div></div>
 			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
 				<div class="gauge"><gauge-ticks min="90" max="360" data-attr-at="s_wheel"/><input type="range" min="90" max="360" step="10" data-value="s_wheel"/></div><p class="value">{{s_wheel}}°</p></div>
 			<div class="haptics-head"><h3>HAPTICS</h3><div class="tabs sub">
@@ -854,6 +863,7 @@
 <div class="sheet" data-if="assists_open">
 	<button class="sheet-dim" data-event-click="assists('close')"/>
 	<section class="downloads assists-sheet">
+        <div class="setting"><div class="what"><p>Per-car setup</p><p class="about">Individually saved for each car</p></div><div class="choice"><button class="word" data-event-click="set('reset_assists', '')"><p class="keep">Reset to default</p><p class="show">Reset to default</p></button></div></div>
 		<div class="setting"><div class="what"><p>Transmission</p></div><div class="choice">
 			<button class="word" data-class-on="!s_manual" data-event-click="set('transmission', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
 			<button class="word" data-class-on="s_manual" data-event-click="set('transmission', 'manual')"><p class="keep">Manual</p><p class="show">Manual</p></button>
@@ -868,7 +878,11 @@
 			<button class="word" data-class-on="s_tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
 			<button class="word" data-class-on="s_tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 		</div></div>
-		<div class="setting slim"><div class="what"><p>Stick Steering Assist</p><p class="about">Steadier in a slide, higher</p></div>
+		<div class="setting slim"><div class="what"><p>TC intensity</p><p class="about">Per car · 0: original; 1–7: intervention</p></div>
+                <div class="gauge"><gauge-ticks min="0" max="7" data-attr-at="s_tc_level"/><input type="range" min="0" max="7" step="1" data-value="s_tc_level"/></div><p class="value">{{s_tc_level}}</p></div>
+            <div class="setting slim"><div class="what"><p>Stability control (experimental)</p><p class="about">Per car · individual wheel braking</p></div>
+                <div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stability"/><input type="range" min="0" max="100" step="5" data-value="s_stability"/></div><p class="value">{{s_stability}}%</p></div>
+            <div class="setting slim"><div class="what"><p>Stick Steering Assist</p><p class="about">Steadier in a slide, higher</p></div>
 			<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick"/><input type="range" min="0" max="100" step="10" data-value="s_stick"/></div><p class="value">{{s_stick}}%</p></div>
 	</section>
 </div>

@@ -1,4 +1,5 @@
 #include "args_file.h"
+#include "openac/launcher/session.h"
 
 #include "drive.h"
 #include "headset.h"
@@ -122,7 +123,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--exposure", "--hard-sun", "--night-exposure", "--tonemapping", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--drawn-shelter", "--wipers", "--wiper-sound",
-                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--tc-level", "--stability", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -138,6 +139,8 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     if (d.manual) add("--transmission", "manual");
     if (d.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(d.aids.abs));
     if (d.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(d.aids.traction_control));
+    if (d.aids.tc_level) add("--tc-level", std::to_string(d.aids.tc_level));
+    if (d.aids.stability) add("--stability", std::to_string(d.aids.stability));
     if (d.stick_assist != 50) add("--stick-assist", std::to_string(d.stick_assist));
     add_look(out, d.look, d.rain.forced);
     // The weather: made (after the look and the rain: it sets the look's clouds, and a forced rain covers the sky), or
@@ -249,14 +252,55 @@ void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptio
     clouds.weather.coverage = cover;
 }
 
+void reset_pause_weather(DriveOptions& d) {
+    const launcher::Session defaults;
+    d.weather = defaults.weather;
+    d.rain.forced.reset(); // the original default is dry
+    d.fog_km = defaults.fog_km;
+    d.wind = defaults.wind;
+    d.storm = defaults.storm;
+    d.clouds.weather.coverage = defaults.clouds;
+    d.hours = float(defaults.time) / 60;
+    d.time_speed = float(defaults.time_speed);
+    // Preserve all independently selected lighting and rain-rendering options.
+    use_weather_look(*light::weather_look_named(defaults.weather_look), d.look, d.clouds, d.rain, d.made);
+}
+
+std::vector<std::string> with_debug_drive(const Lines& lines, const DriveOptions& d) {
+    // Persist only options the debug UI actually exposes. Omit native defaults so
+    // the official parser remains the source of truth on a fresh install/reset.
+    auto out = without(lines, {"--full-grid", "--custom-light-levels", "--splash-tuning", "--splash-reach"}, {});
+    auto add = [&](const char* k, std::string v) { out.push_back(k); out.push_back(std::move(v)); };
+    const DriveOptions defaults;
+    auto n = [](float v) { char b[48]; std::snprintf(b, sizeof b, "%.9g", double(v)); return std::string(b); };
+    if (d.other_cars.full_grid != defaults.other_cars.full_grid) add("--full-grid", n(d.other_cars.full_grid));
+    if (d.rain.splash != defaults.rain.splash) add("--splash-tuning", render::splash_tuning_text(d.rain.splash));
+    if (d.rain.splash_reach != defaults.rain.splash_reach) add("--splash-reach", n(d.rain.splash_reach));
+    if (d.light_levels != defaults.light_levels) {
+        const auto& l = d.light_levels; const auto& e = l.exposure; const auto& q = e.night;
+        std::string v;
+        for (float f : {l.ambient,l.ambient_exposed,l.moon,l.night_sky,l.stars,l.moon_glow,l.night_ambient,
+                e.strength,e.target,e.darkest,e.lightest,e.window,e.seconds,float(e.by_head),float(e.by_eyes),
+                float(e.curve),e.punch,e.hue,e.shade,q.strength,q.target,q.darkest,q.lightest,q.seconds,float(q.curve)}) {
+            if (!v.empty()) v += ","; v += n(f);
+        }
+        add("--custom-light-levels", v);
+    }
+    return out;
+}
+
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {
     Lines out = without(
         lines,
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-warning",
-         "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--record-races", "--least-resolution", "--dynamic-least", "--taa-sharpen"},
-        {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
-         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--no-taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
+         "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--record-races", "--least-resolution", "--dynamic-least", "--taa-sharpen",
+         "--dynamic-hold", "--saved-dynamic-hold", "--taa-share-speed", "--taa-box-falloff", "--compositor-sharpen", "--anisotropy",
+         "--draw-distance", "--moon-shadows", "--light-shadows", "--lights-per-tile", "--lights-low", "--low-forms",
+         "--specialize", "--ground-enabled", "--lights-low-fine"},
+        {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--debug-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
+         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--no-taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen",
+         "--no-warp-edges", "--taa-clip", "--no-taa-clip", "--ground-show"});
     out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
@@ -273,11 +317,11 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     if (!h.dynamic_upscale) out.push_back("--no-dynamic-upscale");
     add("--least-resolution", std::to_string(h.dynamic_least));
     if (!h.hud) out.push_back("--no-hud");
-    if (!h.debug_hud) out.push_back("--no-debug-hud");
+    out.push_back(h.debug_hud ? "--debug-hud" : "--no-debug-hud");
     if (!h.mirrors) out.push_back("--no-mirrors");
     if (h.mirror_perspective) out.push_back("--mirror-perspective");
     if (h.mirror_stereo) out.push_back("--mirror-stereo");
-    if (h.space_warp_edges) out.push_back("--warp-edges");
+    out.push_back(h.space_warp_edges ? "--warp-edges" : "--no-warp-edges");
     if (h.space_warp_near_only) out.push_back("--warp-near-only");
     add("--warp-margin", std::to_string(h.space_warp_margin));
     char reach[32];
@@ -301,7 +345,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         add("--lights-scale", reach);
     }
     if (!h.fade_sky) add("--fade-sky", "off"); // (as chosen on the debug panel)
-    if (!h.record_races) add("--record-races", "off");
+    add("--record-races", h.record_races ? "on" : "off");
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");
@@ -318,6 +362,19 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     std::snprintf(lock, sizeof lock, "%g", double(h.other_hand));
     add("--other-hand", lock);
     for (const std::string& l : feel::haptic_args(h.haptics)) out.push_back(l);
+    auto n = [](float v) { char b[48]; std::snprintf(b, sizeof b, "%.9g", double(v)); return std::string(b); };
+    // Hold is independent of whether dynamic resolution is currently enabled.
+    if (h.dynamic_hold) add("--saved-dynamic-hold", std::to_string(h.dynamic_hold));
+    add("--taa-share-speed", n(h.taa_share_speed)); add("--taa-box-falloff", n(h.taa_box_falloff));
+    if (!h.taa_clip) out.push_back("--no-taa-clip");
+    add("--compositor-sharpen", std::to_string(h.compositor_sharpen)); add("--anisotropy", std::to_string(h.anisotropy));
+    add("--draw-distance", h.draw_nearest ? "nearest" : "ac");
+    add("--moon-shadows", h.moon_shadows ? "on" : "off"); add("--light-shadows", h.light_shadows ? "on" : "off");
+    add("--lights-per-tile", std::to_string(h.lights_per_tile)); add("--lights-low", h.lights_low ? "on" : "off");
+    add("--low-forms", h.low_forms ? "lean" : "whole"); add("--specialize", h.specialized ? "on" : "off");
+    add("--ground-enabled", h.ground_lights ? "on" : "off");
+    add("--lights-low-fine", std::to_string(h.lights_low_fine[0]) + "x" + std::to_string(h.lights_low_fine[1]));
+    if (h.ground_show) out.push_back("--ground-show");
     if (h.tutorial_always) out.push_back("--tutorial-always");
     if (h.tutorial_seen) out.push_back("--tutorial-seen");
     if (h.shift_tutorial_seen) out.push_back("--shift-tutorial-seen");
@@ -330,12 +387,14 @@ namespace {
 // line reads them, over HeadsetOptions' own.
 HeadsetOptions setting_options(const Lines& lines) {
     HeadsetOptions h;
+    h.reflection_size = quest_defaults().reflection_size;
     const auto number = [](const std::string& v, float lo, float hi) { return std::clamp(float(std::atof(v.c_str())), lo, hi); };
     for (size_t i = 0; i < lines.size(); ++i) {
         const std::string& a = lines[i];
         const bool valued = i + 1 < lines.size();
         const std::string v = valued ? lines[i + 1] : "";
         if (a == "--no-hud") h.hud = false;
+        else if (read_debug_hud_arg(a, h.debug_hud)) {}
         else if (a == "--no-mirrors") h.mirrors = false;
         else if (a == "--mirror-perspective") h.mirror_perspective = true;
         else if (a == "--mirror-stereo") h.mirror_stereo = true;
@@ -375,6 +434,8 @@ launcher::PlayerSettings player_settings_in(const std::vector<std::string>& line
     for (size_t i = 0; i + 1 < lines.size(); ++i)
         if (lines[i] == "--transmission" || lines[i] == "--abs" || lines[i] == "--tc") launcher::set_setting(s, lines[i].substr(2), lines[i + 1]);
         else if (lines[i] == "--stick-assist") launcher::set_setting(s, "stick", lines[i + 1]);
+        else if (lines[i] == "--tc-level") launcher::set_setting(s, "tc_level", lines[i + 1]);
+        else if (lines[i] == "--stability") launcher::set_setting(s, "stability", lines[i + 1]);
     return s;
 }
 
@@ -409,21 +470,94 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     for (const std::string& l : feel::haptic_args(h.haptics)) out.push_back(l);
     flag(h.tutorial_always, "--tutorial-always");
     // The assists, as with_drive writes them (none for the defaults).
-    out = without(out, {"--transmission", "--abs", "--tc", "--stick-assist"}, {});
+    out = without(out, {"--transmission", "--abs", "--tc", "--tc-level", "--stability", "--stick-assist"}, {});
     if (to.manual) add("--transmission", "manual");
     if (to.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(to.aids.abs));
     if (to.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(to.aids.traction_control));
+    if (to.aids.tc_level) add("--tc-level", std::to_string(to.aids.tc_level));
+    if (to.aids.stability) add("--stability", std::to_string(to.aids.stability));
     if (to.stick_assist != 50) add("--stick-assist", std::to_string(to.stick_assist));
     return out;
 }
 
+std::vector<std::string> reset_quest_args(const Lines& lines, const std::string& section,
+                                          const launcher::PlayerSettings& current) {
+    auto h = setting_options(lines);
+    reset_quest_section(h, section);
+    auto to = player_settings(h);
+    launcher::apply_assists(to, launcher::assists_of(current));
+    to.enhanced_lighting = current.enhanced_lighting; to.filmic = current.filmic;
+    if (section == "reset_view") {
+        const auto look = DriveOptions{}.look;
+        to.enhanced_lighting = look.lighting_on(); to.filmic = look.filmic;
+    }
+    auto out = with_player_settings(lines, to);
+    if (section == "reset_wheel") {
+        out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
+        for (const auto& l : feel::haptic_args(h.haptics)) out.push_back(l);
+        out = without(out, {"--steer-push-hz", "--other-hand"}, {});
+    }
+    if (section == "reset_view") {
+        out = without(out, {}, {"--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--tutorial-always"});
+    }
+    if (section == "reset_picture") {
+        out = without(out, {"--dynamic-hold", "--saved-dynamic-hold", "--taa-sharpen"}, {"--half-rate", "--taa-sharpen-fixed"});
+        out.insert(out.end(), {"--taa-sharpen", "1"});
+    }
+    return out;
+}
+
+void remember_debug_selection(const DriveOptions& d) {
+    const auto file = user_data_folder() + "/session.json";
+    if (user_data_folder().empty()) return;
+    auto s = launcher::read_session(file);
+    const auto id = [](std::string p) { while (!p.empty() && p.back()=='/') p.pop_back(); return p.substr(p.rfind('/')+1); };
+    s.car = id(d.car); s.skin = id(d.skin); s.track = id(d.track); s.layout = d.layout;
+    if (!s.car.empty()) s.skins_by_car[s.car] = s.skin;
+    if (!s.track.empty()) s.layouts_by_track[s.track] = s.layout;
+    s.weather=d.weather; s.time=std::clamp(int(std::lround(d.hours*60)), 0, 1439);
+    s.time_speed=int(d.time_speed); s.weather_look=d.made ? "enhanced" : "vanilla";
+    s.rain=d.rain.forced ? d.rain.forced->intensity : 0;
+    if (d.made) s.clouds=d.made->cover;
+    if (d.fog_km) s.fog_km=*d.fog_km;
+    if (d.wind) s.wind=*d.wind;
+    if (d.storm) s.storm=*d.storm;
+    launcher::write_session(file, s);
+}
+
+void remember_session_weather(const DriveOptions& d) {
+    const auto file = user_data_folder() + "/session.json";
+    auto s = launcher::read_session(file);
+    const auto id = [](std::string p) { while (!p.empty() && p.back()=='/') p.pop_back(); return p.substr(p.rfind('/')+1); };
+    if (s.car != id(d.car) || s.track != id(d.track)) return;
+    const auto before = s;
+    s.weather = d.weather; s.time = std::clamp(int(std::lround(d.hours*60)), 0, 1439);
+    s.time_speed = int(d.time_speed);
+    s.weather_look = d.look.clouds == light::Look::Clouds::Game ? "vanilla" : "enhanced";
+    if (s.weather_look == "enhanced") {
+        s.rain = d.rain.forced ? d.rain.forced->intensity : 0;
+        if (d.made && s.rain <= 0) s.clouds = d.made->cover;
+        if (d.fog_km) s.fog_km = *d.fog_km; if (d.storm) s.storm = *d.storm; if (d.wind) s.wind = *d.wind;
+    }
+    if (d.free_roam) s.traffic_density = d.traffic.cars == 0 ? "off" : d.traffic.density;
+    if (!(s == before)) launcher::write_session(file, s);
+}
+
 std::vector<std::string> saved_args() {
-    if (gt3r::host_path_exists(args_file())) return upgraded(read_lines(args_file()));
+    if (gt3r::host_path_exists(args_file())) {
+        auto lines = upgraded(read_lines(args_file()));
+        if (std::find(lines.begin(), lines.end(), "--reflection-size") == lines.end())
+            lines.insert(lines.end(), {"--reflection-size", "256"});
+        if (std::find(lines.begin(), lines.end(), "--record-races") == lines.end())
+            lines.insert(lines.end(), {"--record-races", "off"});
+        return lines;
+    }
     // A new install's settings (docs/PAUSE.md, launcher::PlayerSettings): the options themselves start plainer, for
     // checks. The headset's antialiasing: TAA over 2x MSAA, the car by MSAA alone, at its blend and upscaled (HeadsetOptions);
     // Sharpen: TAA's (HeadsetOptions::taa_sharpen, by default).
+    const auto d = quest_defaults();
     return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--render-scale", "1",
-            "--reflection-size", "0", "--dynamic-resolution", "--space-warp"};
+            "--reflection-size", std::to_string(d.reflection_size), "--dynamic-resolution", "--space-warp", "--record-races", "off"};
 }
 
 bool save_args(const std::vector<std::string>& lines) {

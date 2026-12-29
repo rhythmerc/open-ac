@@ -13,6 +13,8 @@ std::optional<Aid> aid_named(std::string_view name); // "off", "factory", "on"
 const char* aid_name(Aid aid);
 struct Aids {
     Aid abs = Aid::Factory, traction_control = Aid::Factory;
+    int tc_level = 0; // 0: original car threshold; 1–7: increasing intervention
+    int stability = 0; // percent, independent of TC and ABS
     bool operator==(const Aids&) const = default;
 };
 

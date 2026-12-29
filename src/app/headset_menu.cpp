@@ -1,4 +1,6 @@
+#include "openac/launcher/session.h"
 #include "headset_menu.h"
+#include "headset.h"
 
 #include "openac/base/game_folder.h"
 #include "openac/formats/ac/ac_text.h"
@@ -947,6 +949,102 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
     ImGui::EndChild();
 }
 
+void HeadsetMenu::reset_live(Tab tab, Live& live) {
+    const int t = int(tab);
+    const auto h = quest_defaults();
+    const DriveOptions d;
+    if (t == 0) {
+        live.hours = d.hours; live.time_moved = true; live.time_speed = d.time_speed;
+    } else if (t == 1) {
+        live.hud = h.hud;
+        live.numbers = h.debug_hud;
+        live.mirrors = h.mirrors;
+        live.mirror_perspective = h.mirror_perspective;
+        live.mirror_stereo = h.mirror_stereo;
+        live.space_warp = h.space_warp;
+        live.half_rate = h.half_rate;
+        live.warp_head_only = h.warp_head_only;
+        live.space_warp_edges = h.space_warp_edges;
+        live.space_warp_near_only = h.space_warp_near_only;
+        live.space_warp_margin = h.space_warp_margin;
+        live.space_warp_reach = h.space_warp_reach;
+        live.space_warp_limit = h.space_warp_limit;
+        live.taa = h.taa;
+        live.taa_blend = h.taa_blend;
+        live.taa_clamp = h.taa_clamp;
+        live.taa_sharp = h.taa_sharp;
+        live.taa_share_speed = h.taa_share_speed;
+        live.taa_box_falloff = h.taa_box_falloff;
+        live.taa_clip = h.taa_clip;
+        live.taa_sharpen = h.taa_sharpen;
+        live.taa_sharpen_by_size = h.taa_sharpen_by_size;
+        live.compositor_sharpen = h.compositor_sharpen;
+        live.texture_bias = h.texture_bias;
+        live.taa_auto = h.taa_auto;
+        live.taa_car = h.taa_car;
+        live.taa_mirrors = h.taa_mirrors;
+        live.grass = h.grass;
+        live.draw_nearest = h.draw_nearest;
+        live.specialized = h.specialized;
+        live.anisotropy = h.anisotropy;
+        live.msaa = h.msaa;
+        live.reflection_size = h.reflection_size;
+        live.reflection_faces = h.reflection_faces;
+        live.render_scale = h.render_scale;
+        live.dynamic_resolution = h.dynamic_resolution;
+        live.dynamic_upscale = h.dynamic_upscale;
+        live.dynamic_hold = h.dynamic_hold;
+        live.dynamic_least = h.dynamic_least;
+        live.eye_scale = h.eye_scale;
+        live.refresh_hz = h.refresh_hz;
+        live.record_races = h.record_races;
+        live.mirror_msaa = h.mirror_msaa > 1;
+        live.grid_lod = d.other_cars.full_grid < 1;
+    } else if (t == 2) {
+        live.hours=d.hours; live.time_moved=true; live.time_speed=d.time_speed;
+        live.moon_shadows = h.moon_shadows;
+        live.light_shadows = h.light_shadows;
+        live.lights_per_tile = h.lights_per_tile;
+        live.lights_low = h.lights_low;
+        live.low_forms = h.low_forms;
+        live.ground_lights = h.ground_lights;
+        live.ground_show = h.ground_show;
+        live.lights_scale = h.lights_scale;
+        live.lights_fine = h.lights_low_fine[0] > 1 || h.lights_low_fine[1] > 1;
+        live.look = d.look;
+        live.rain_force = -1; live.rain_sound = d.rain.sound;
+        live.wipers = int(d.rain.wipers); live.wiper_sound = d.rain.wiper_sound;
+        live.drawn_shelter = d.rain.drawn_shelter;
+        live.light_levels.moon = d.light_levels.moon; live.light_levels.night_sky = d.light_levels.night_sky;
+        live.light_levels.stars = d.light_levels.stars; live.light_levels.moon_glow = d.light_levels.moon_glow;
+    } else if (t == 3) {
+        live.light_levels.exposure = d.light_levels.exposure;
+        live.light_levels.ambient = d.light_levels.ambient;
+        live.light_levels.ambient_exposed = d.light_levels.ambient_exposed;
+        live.light_levels.night_ambient = d.light_levels.night_ambient;
+        live.look.exposure = d.look.exposure; live.look.night_exposure = d.look.night_exposure;
+        live.look.hard_sun = d.look.hard_sun; live.look.filmic = d.look.filmic;
+    } else {
+        live.wheel_degrees = h.wheel_degrees;
+        live.haptics = h.haptics;
+        live.steer_push_hz = h.steer_push_hz;
+        live.other_hand = h.other_hand;
+    }
+}
+
+void HeadsetMenu::reset_all(Live& live) {
+    for (int t = 0; t < kTabs; ++t) reset_live(Tab(t), live);
+    const DriveOptions d;
+    live.fade_sky = quest_defaults().fade_sky;
+    live.splash = d.rain.splash;
+    live.splash_reach = d.rain.splash_reach;
+    live.drawn_shelter = d.rain.drawn_shelter;
+    live.pad_steering = d.pad_steering;
+    live.vibration = Live::Vibration{};
+    live.vibration.stop = true;
+    live.reset_all_requested = true;
+}
+
 HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& pointer, Live& live, const std::string& status,
                                       bool busy) {
     ImGuiIO& io = ImGui::GetIO();
@@ -987,6 +1085,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui::NewFrame();
     Action action = Action::None;
+    bool reset_requested = false;
     const ImVec2 size(std::min(float(w) - 40, 1200.0f), std::min(float(h) - 40, 660.0f));
     ImGui::SetNextWindowPos(ImVec2(float(w) * 0.5f, float(h) * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(size, ImGuiCond_Always);
@@ -1036,6 +1135,9 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 else draw_wheel(page_h, live);
                 ImGui::EndTabItem();
             }
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12, 12));
+            reset_requested = ImGui::TabItemButton("Reset to default", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip);
+            ImGui::PopStyleVar();
             ImGui::EndTabBar();
         }
         show_ = -1;
@@ -1078,6 +1180,20 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (fades_open_) draw_fades(w, h, live, action);
     if (live.pad_steering_open) pad_steering_open_ = true;
     if (pad_steering_open_) draw_pad_steering(w, h, live);
+    if (reset_requested) {
+        reset_all(live);
+        const launcher::Session d;
+        chosen_.weather = d.weather;
+        chosen_.hours = float(d.time) / 60; chosen_.time_speed = float(d.time_speed);
+        chosen_.look = live.look; chosen_.made = light::MadeWeather{d.clouds};
+        chosen_.rain.forced.reset(); chosen_.fog_km = d.fog_km; chosen_.wind = d.wind; chosen_.storm = d.storm;
+        chosen_.clouds.weather.coverage = d.clouds;
+        chosen_.rain.splash = live.splash; chosen_.rain.splash_reach = live.splash_reach;
+        chosen_.rain.sound = live.rain_sound; chosen_.rain.wipers = light::RainOptions::Wipers(live.wipers);
+        chosen_.rain.wiper_sound = live.wiper_sound; chosen_.rain.drawn_shelter = live.drawn_shelter;
+        chosen_.light_levels = live.light_levels; chosen_.pad_steering = live.pad_steering;
+        pad_strength_ = 0.5f;
+    }
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
     if (action == Action::Back) scroll_to_ = true;

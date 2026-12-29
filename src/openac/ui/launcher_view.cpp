@@ -266,7 +266,7 @@ bool LauncherView::State::bind() {
                                    std::pair{"s_abs_cue", &player.motion_haptics.abs}, std::pair{"s_stick_tires", &player.stick_haptics.tires},
                                    std::pair{"s_stick_road", &player.stick_haptics.road}, std::pair{"s_stick_hits", &player.stick_haptics.hits},
                                    std::pair{"s_stick_shifts", &player.stick_haptics.shifts}, std::pair{"s_stick_abs_cue", &player.stick_haptics.abs},
-                                   std::pair{"s_stick", &player.stick_assist}})
+                                   std::pair{"s_stick", &player.stick_assist}, std::pair{"s_tc_level", &player.aids.tc_level}, std::pair{"s_stability", &player.aids.stability}})
         ok &= c.Bind(name, to);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "step_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
@@ -317,13 +317,18 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "pick_brand" || name == "clear_filters") {
-        if (name == "clear_filters") kind = "all";
+        if (name == "clear_filters") {
+            kind = country = have = "all"; car_query.clear(); track_query.clear();
+            if (actions.downloaded_filter) actions.downloaded_filter(false);
+            list_tracks(); dirty();
+        }
         brand = name == "pick_brand" ? arg : "all";
         list_cars();
         return;
     }
     if (name == "downloaded_only") {
         have = have == "here" ? "all" : "here", dirty();
+        if (actions.downloaded_filter) actions.downloaded_filter(have == "here");
         return;
     }
     if (name == "sign_in_back") { // the code given up, back to Settings
@@ -500,6 +505,27 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "set") {
+        if (arg == "reset_filters") {
+            have = kind = brand = country = "all"; car_query.clear(); track_query.clear();
+            if (actions.downloaded_filter) actions.downloaded_filter(false);
+            list_cars(); list_tracks(); dirty(); return;
+        }
+        if (arg == "reset_session") {
+            if (ol_locked) return;
+            const Session d;
+            session.mode = d.mode;
+            session.weather_look = d.weather_look; session.weather = d.weather;
+            session.rain = d.rain; session.clouds = d.clouds; session.fog_km = d.fog_km;
+            session.storm = d.storm; session.wind = d.wind; session.time = d.time; session.time_speed = d.time_speed;
+            session.start = d.start; session.laps = d.laps; session.opponents = d.opponents;
+            session.place = d.place; session.strength = d.strength; session.fill = d.fill; session.chosen.clear();
+            session.traffic_fill = d.traffic_fill; session.traffic_density = d.traffic_density; session.traffic_cars.clear();
+            choosing = -1; traffic_choosing = false; scroll_to_you = true;
+            describe(); return;
+        }
+        if (arg.rfind("reset_", 0) == 0 && actions.reset_settings) {
+            player = actions.reset_settings(arg, player); name_settings(); tell_settings(); dirty(); return;
+        }
         if (launcher::set_setting(player, arg, args.size() > 1 ? args[1].Get<Rml::String>() : Rml::String())) name_settings(), tell_settings();
         return;
     }
@@ -517,6 +543,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "drive") {
+        tell_settings(); // the last slider adjustment must be committed before launching the drive
         if (drive_mode == "finish") set_screen(Screen::GameFiles); // "Finish on your PC"
         else if (drive_mode == "drive" && !library.empty() && actions.drive) actions.drive();
         return;
@@ -529,11 +556,18 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     if (name == "pick_car") {
         pick_car(arg);
         if (const launcher::Car* c = library.car(arg); c && !c->here) download(Kind::Car, c->id); // (pressing one gets it)
-    } else if (name == "pick_skin") session.skin = arg;
+    } else if (name == "pick_skin") session.skin = arg, session.skins_by_car[session.car] = arg;
     else if (name == "pick_track") {
         if (arg != session.track) {
+            if (!session.track.empty()) session.layouts_by_track[session.track] = session.layout;
             session.track = arg;
-            if (const launcher::Track* t = track()) session.layout = shown_layouts(*t).front()->id;
+            if (const launcher::Track* t = track()) {
+                const auto layouts = shown_layouts(*t);
+                if (!layouts.empty()) {
+                    const auto saved = session.layouts_by_track.find(arg);
+                    session.layout = saved != session.layouts_by_track.end() && std::any_of(layouts.begin(), layouts.end(), [&](const auto* l){return l->id == saved->second;}) ? saved->second : layouts.front()->id;
+                }
+            }
         }
         if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
     } else if (name == "pick_layout") session.layout = arg;
@@ -582,7 +616,11 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
 
 void LauncherView::State::pick_car(const std::string& id) {
     if (id == session.car && !skins.empty()) return;
-    if (id != session.car) session.skin.clear();
+    if (id != session.car) {
+        if (!session.car.empty() && !session.skin.empty()) session.skins_by_car[session.car] = session.skin;
+        const auto it = session.skins_by_car.find(id);
+        session.skin = it == session.skins_by_car.end() ? "" : it->second;
+    }
     session.car = id;
     skins.clear();
     for (const launcher::Skin& k : launcher::car_skins(library.car_folder(id))) skins.push_back({k.id, k.name, k.picture, k.badge});
@@ -609,6 +647,7 @@ std::string LauncherView::State::car_aids(const launcher::Car& c) {
 }
 
 void LauncherView::State::describe() {
+    sync_car_profile();
     car_id = session.car, skin_id = session.skin, track_id = session.track, layout_id = session.layout;
     weather_id = session.weather, start_id = session.start, time = session.time;
     car_name.clear(), car_bhp.clear(), car_line.clear(), car_picture.clear(), skin_name.clear();
@@ -1186,12 +1225,13 @@ void LauncherView::State::go_to_first() {
 
 void LauncherView::State::take_library(bool fresh) {
     library = catalog_shown() ? launcher::with_catalog(installed, catalog, steam.owned) : installed;
-    if (!(catalog_on = catalog_shown())) have = "all";
+    catalog_on = catalog_shown(); // preserve the downloaded-only choice while the catalog loads
     catalog_for = (catalog_shown() ? catalog.content : "") + "/" + std::to_string(installed.cars.size()) + "/" +
                   std::to_string(installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (!library.car(session.car)) skins.clear();
     // A car and a track not chosen yet are chosen from what is downloaded, never from Steam's catalog: with none, none
     // (the stage asks for one).
+    if (library.empty()) { list_cars(); list_tracks(); describe(); return; }
     const bool car_kept = library.car(session.car) != nullptr, track_kept = library.track(session.track) != nullptr;
     launcher::Session own = session;
     launcher::settle(own, installed);
@@ -1218,9 +1258,7 @@ void LauncherView::State::take_library(bool fresh) {
         if (all_kinds.size() > 1 && all_kinds.count(k)) kinds.push_back({k, k, "", ""});
     for (const std::string& b : all_brands) brands.push_back({b, b, "", ""});
     for (const std::string& c : all_countries) countries.push_back({c, c, "", ""});
-    if (fresh || !all_brands.count(brand)) brand = "all";
-    if (fresh || !all_countries.count(country)) country = "all";
-    if (fresh) kind = "all", car_query.clear(), track_query.clear();
+    // Filters are user preferences, not catalog defaults. Preserve even when a catalog is temporarily incomplete.
     car_hint = "Search " + count_of(int(library.cars.size()), "car", "cars");
     track_hint = "Search " + count_of(int(library.tracks.size()), "track", "tracks");
     skins.clear();
@@ -1570,7 +1608,9 @@ void LauncherView::set_library(launcher::Library library, const Session& session
     State& s = *s_;
     if (s.ground_coming.valid()) s.ground_coming.get();
     s.installed = std::move(library), s.session = session, s.ground = {}, s.ground_for.clear(), s.skins_of.clear();
-    s.take_library(true);
+    s.car_query = session.car_query; s.track_query = session.track_query; s.kind = session.car_kind; s.brand = session.car_brand; s.country = session.track_country;
+    if (!s.installed.empty()) s.take_library(true);
+    else { s.library = s.installed; s.describe(); }
     s.go_to_first();
 }
 
@@ -1769,6 +1809,10 @@ void LauncherView::set_player_settings(const launcher::PlayerSettings& settings)
     s.dirty();
 }
 
+void LauncherView::set_downloaded_filter(bool only) {
+    s_->have = only ? "here" : "all";
+    s_->dirty();
+}
 void LauncherView::show_settings_tab(const std::string& tab) {
     if (tab == "wheel-stick") {
         s_->event("set_tab", {Rml::Variant(Rml::String("wheel"))});
@@ -1820,6 +1864,9 @@ bool LauncherView::update() {
     }
     if (s.ol_name != s.ol_name_seen) s.describe(); // (the lobby's name typed: sent once it is open)
     s.tell_settings(); // (Settings' sliders)
+    s.session.car_query = s.car_query; s.session.track_query = s.track_query; s.session.car_kind = s.kind; s.session.car_brand = s.brand; s.session.track_country = s.country;
+    if (!s.session.car.empty() && !s.session.skin.empty()) s.session.skins_by_car[s.session.car] = s.session.skin;
+    if (!s.session.track.empty()) s.session.layouts_by_track[s.session.track] = s.session.layout;
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {

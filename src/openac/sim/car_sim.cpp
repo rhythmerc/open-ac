@@ -1,4 +1,5 @@
 #include "openac/sim/car_sim.h"
+#include "openac/sim/stability.h"
 #include "openac/sim/wet_grip.h"
 
 #include "openac/formats/ac/ac_text.h"
@@ -104,6 +105,7 @@ void CarSim::set_aids(const Aids& aids) {
     };
     pick(aids.abs, spec_.abs, kGenericAbs, abs_);
     pick(aids.traction_control, spec_.traction_control, kGenericTc, tc_);
+    if (tc_.on) tc_.limit = tc_threshold(tc_.limit, spec_.traction_control.levels, aids.tc_level);
 }
 
 CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), ground_(ground) {
@@ -587,7 +589,20 @@ void CarSim::step(const Controls& c) {
     const double brake = std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
     // ABS: at its rate, a wheel braking past the slip ratio limit has its brake let go, until it turns nearly as fast
     // as the car moves (its slip ratio above -kAidCaughtUp); then the brake again, whole (docs/PHYSICS.md "Electronics").
-    if (abs_.on && brake > 0) {
+    std::array<double,4> esc{};
+    if (aids_.stability > 0 && s_.gear > 0) {
+        const double speed = dot(s_.velocity, R.column(2));
+        const double lateral = dot(s_.velocity, R.column(0));
+        const double yaw = dot(s_.angular_velocity, R.column(1));
+        const double angle = (s_.wheels[0].steer+s_.wheels[1].steer)*0.5;
+        const double grip = (ct[0].peak_y+ct[1].peak_y+ct[2].peak_y+ct[3].peak_y) / std::max(1.0, double(spec_.mass)*kGravity);
+        esc = stability_brakes(aids_.stability, speed, lateral, yaw, angle, spec_.wheelbase, grip,
+                              (s_.wheels[0].slip_angle+s_.wheels[1].slip_angle)*0.5,
+                              (s_.wheels[2].slip_angle+s_.wheels[3].slip_angle)*0.5,
+                              std::all_of(ct.begin(),ct.end(),[](const Contact& k){return k.on;}), hand);
+    }
+    const bool esc_braking = std::any_of(esc.begin(),esc.end(),[](double v){return v>0;});
+    if (abs_.on && (brake > 0 || esc_braking)) {
         if ((abs_.wait -= dt) <= 0) {
             abs_.wait = std::max(abs_.wait + abs_.period, 0.0);
             for (size_t i = 0; i < 4; ++i) {
@@ -601,6 +616,13 @@ void CarSim::step(const Controls& c) {
         const TyreSpec& t = corners_[i].axle->tyre;
         // (each front wheel MAX_TORQUE x FRONT_SHARE at the full pedal, each rear the rest: docs/PHYSICS.md)
         double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) * abs_.pass[i];
+        if (esc[i] > 0 && ct[i].on) {
+            // Independent wheel brake, grip-limited; prevent lock even without factory ABS.
+            const double fade = std::clamp((s_.wheels[i].slip_ratio + 0.16)/0.08, 0.0, 1.0);
+            const double capacity = std::min(double(spec_.brake_max_torque), ct[i].peak_x*t.radius);
+            friction = std::min(friction + capacity*esc[i]*fade*abs_.pass[i],
+                                std::max(friction, double(spec_.brake_max_torque)));
+        }
         if (i >= 2) friction += spec_.handbrake_torque * hand / 2;
         if (ct[i].on) friction += t.radius * rolling_resistance(t, s_.wheels[i].load, ct[i].vx) * tyre_roll_[i];
         const double d = dt * friction / inertia[i];

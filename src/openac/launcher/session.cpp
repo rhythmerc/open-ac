@@ -89,7 +89,7 @@ void settle(Session& s, const Library& library) {
     if (const Track* t = library.track(s.track); t && !has(t->layouts, s.layout)) s.layout = t->layouts.front().id;
     if (!has(library.weathers, s.weather))
         s.weather = has(library.weathers, "3_clear") ? "3_clear" : library.weathers.empty() ? "" : library.weathers.front().id;
-    s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
+    s.time = s.time > 1439 ? Session::kLatest : std::max(s.time, Session::kEarliest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
     if (s.transmission != "manual") s.transmission = "auto";
     if (s.weather_look != "vanilla") s.weather_look = "enhanced";
@@ -120,6 +120,11 @@ Session read_session(const std::string& path) {
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
     text("mode", s.mode), text("weather", s.weather), text("start", s.start), text("weather_look", s.weather_look);
     text("transmission", s.transmission);
+    text("car_query", s.car_query), text("track_query", s.track_query), text("car_kind", s.car_kind), text("car_brand", s.car_brand), text("track_country", s.track_country);
+    for (const auto& [k, val] : (*v)["skins_by_car"].as_object()) if (val.is_string()) s.skins_by_car[k] = val.as_string();
+    for (const auto& [k, val] : (*v)["layouts_by_track"].as_object()) if (val.is_string()) s.layouts_by_track[k] = val.as_string();
+    if (!s.car.empty() && !s.skin.empty()) s.skins_by_car[s.car] = s.skin;
+    if (!s.track.empty()) s.layouts_by_track[s.track] = s.layout;
     const auto amount = [&](const char* key, float& to) { to = float((*v)[key].as_number(to)); };
     amount("rain", s.rain), amount("clouds", s.clouds), amount("fog_km", s.fog_km), amount("wind", s.wind), amount("storm", s.storm);
     s.time_speed = int((*v)["time_speed"].as_number(s.time_speed));
@@ -140,6 +145,11 @@ Session read_session(const std::string& path) {
 bool write_session(const std::string& path, const Session& s) {
     json::Value v;
     v.set("folder", s.folder), v.set("car", s.car), v.set("skin", s.skin), v.set("track", s.track), v.set("layout", s.layout);
+    v.set("car_query", s.car_query), v.set("track_query", s.track_query), v.set("car_kind", s.car_kind), v.set("car_brand", s.car_brand), v.set("track_country", s.track_country);
+    json::Value skins(json::Value::Object{}), layouts(json::Value::Object{});
+    for (const auto& [k, val] : s.skins_by_car) skins.set(k, val);
+    for (const auto& [k, val] : s.layouts_by_track) layouts.set(k, val);
+    v.set("skins_by_car", skins), v.set("layouts_by_track", layouts);
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
     const auto amount = [](float x) { return std::round(double(x) * 1e4) / 1e4; }; // (0.35, not 0.3499999940395355)
     v.set("weather_look", s.weather_look), v.set("rain", amount(s.rain)), v.set("clouds", amount(s.clouds)), v.set("fog_km", amount(s.fog_km));

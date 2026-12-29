@@ -72,6 +72,7 @@ public:
         std::function<void()> resume, to_start, recenter, debug;
         std::function<void()> restart; // a new session
         std::function<void()> exit;
+        std::function<launcher::PlayerSettings(const std::string&, const launcher::PlayerSettings&)> reset_settings;
         std::function<void(const launcher::PlayerSettings&)> change; // a setting changed: all of them, to apply at once
         // Free roam's Weather tab, each as Options::Weather has it: its sliders slid, the clock set (hours), its pace.
         std::function<void(float)> rain, clouds, fog_km, storm, wind, hours;
@@ -79,6 +80,7 @@ public:
         // Vanilla | Enhanced picked ("vanilla", "enhanced"), for the next drive (the drive keeps its own). None: the
         // choice is shown as the drive has it, not to be changed here.
         std::function<void(const std::string&)> look;
+        std::function<void()> reset_weather; // restore weather and save it as one operation
         std::function<void(const std::string&)> density; // the Traffic tab's
     };
     // Controls: the headset's controllers and what each does (its own Automatic or Manual).

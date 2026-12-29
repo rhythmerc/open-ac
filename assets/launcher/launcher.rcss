@@ -122,6 +122,7 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 /* The mode: its cards, then the weather and the time of day as rows (../ui/weather.rcss, shared with the pause screen). */
 #mode { gap: 56dp; }
 #mode .stage { flex: 0 0 540dp; max-width: 540dp; gap: 0; }
+#mode .mode-reset { display: flex; justify-content: center; flex: 0 0 auto; }
 .mode-cards { display: flex; flex: 0 0 auto; gap: 12dp; height: 76dp; }
 .mode-card { display: flex; flex-direction: column; justify-content: center; flex: 1 1 0; min-width: 0; padding: 14dp; border: 1dp #2a3445; border-radius: 16dp; }
 .mode-card:hover { border-color: var(--oa-text-2); }

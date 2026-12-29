@@ -76,6 +76,7 @@ struct Listener;
 namespace openac::app {
 
 struct DriveOptions {
+    bool custom_pad_steering = false; // explicitly saved advanced per-car steering
     std::string track;  // a track's folder (content/tracks/<name>)
     std::string layout; // its layout (empty: the first)
     // The track's pack (docs/STREAMING.md) to read it from instead of its models; empty: the one it has

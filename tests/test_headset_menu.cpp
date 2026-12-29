@@ -157,15 +157,18 @@ TEST(headset_args_keep_the_assists) {
     CHECK(!to.manual && to.aids == openac::sim::Aids{});
     CHECK(to.stick_assist == 50);
     to.manual = true, to.aids.abs = Aid::Off, to.aids.traction_control = Aid::On, to.stick_assist = 80;
+    to.aids.tc_level = 4; to.aids.stability = 65;
     std::vector<std::string> lines = with_player_settings({"--xr", "--transmission", "manual"}, to);
     CHECK(count(lines, "--transmission") == 1 && count(lines, "--abs") == 1 && count(lines, "--tc") == 1 && count(lines, "--stick-assist") == 1);
     CHECK(player_settings_in(lines) == to);
+    CHECK(count(lines, "--tc-level") == 1 && count(lines, "--stability") == 1);
     DriveOptions d;
     d.manual = to.manual, d.aids = to.aids, d.stick_assist = to.stick_assist;
     CHECK(player_settings_in(with_drive(lines, d, false)) == to);
     to = {};
     lines = with_player_settings(lines, to);
     CHECK(count(lines, "--transmission") == 0 && count(lines, "--abs") == 0 && count(lines, "--tc") == 0 && count(lines, "--stick-assist") == 0);
+    CHECK(count(lines, "--tc-level") == 0 && count(lines, "--stability") == 0);
 }
 
 // The launcher's Settings on the Quest: the pause screen's settings read from args.txt's lines and written back, only their

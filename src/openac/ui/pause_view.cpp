@@ -205,7 +205,7 @@ bool PauseView::State::bind() {
                                                     {"shifts", &settings.motion_haptics.shifts}, {"abs_cue", &settings.motion_haptics.abs},
                                                     {"stick_tires", &settings.stick_haptics.tires}, {"stick_road", &settings.stick_haptics.road},
                                                     {"stick_hits", &settings.stick_haptics.hits}, {"stick_shifts", &settings.stick_haptics.shifts},
-                                                    {"stick_abs_cue", &settings.stick_haptics.abs}, {"stick", &settings.stick_assist},
+                                                    {"stick_abs_cue", &settings.stick_haptics.abs}, {"stick", &settings.stick_assist}, {"tc_level", &settings.aids.tc_level}, {"stability", &settings.aids.stability},
                                                     {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm},
                                                     {"time", &v_time}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
@@ -278,6 +278,31 @@ void PauseView::State::online_now(const Options::Online& o) {
 }
 
 void PauseView::State::set(const std::string& key, const std::string& value) {
+    if (key == "reset_weather" && !locked) {
+        const launcher::Session d;
+        look = d.weather_look; look_note = look == drive_look ? "" : "Changes on restart";
+        if (actions.reset_weather) actions.reset_weather();
+        else {
+            if (actions.look) actions.look(look);
+            if (actions.rain) actions.rain(d.rain);
+            if (actions.clouds) actions.clouds(d.clouds);
+            if (actions.fog_km) actions.fog_km(d.fog_km);
+            if (actions.storm) actions.storm(d.storm);
+            if (actions.wind) actions.wind(d.wind);
+            if (actions.hours) actions.hours(float(d.time)/60);
+            if (actions.time_speed) actions.time_speed(d.time_speed);
+        }
+        v_rain=told_rain=0; v_storm=told_storm=0; v_clouds=told_clouds=int(d.clouds*100);
+        v_wind=told_wind=int(std::lround(d.wind)); v_fog=told_fog=int(std::lround(launcher::fog_ruler(d.fog_km)));
+        v_time=told_time=d.time; pace=std::to_string(d.time_speed);
+        describe_weather(); dirty(); return;
+    }
+    if (key == "reset_traffic" && !locked) {
+        density=launcher::Session{}.traffic_density; if (actions.density) actions.density(density); dirty(); return;
+    }
+    if (key.rfind("reset_", 0) == 0 && actions.reset_settings) {
+        settings = actions.reset_settings(key, settings); show_names(); tell(); dirty(); return;
+    }
     if (!launcher::set_setting(settings, key, value)) return;
     show_names();
     tell();

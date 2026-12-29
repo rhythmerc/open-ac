@@ -305,6 +305,17 @@ struct LauncherView::State {
     bool manager = false; // open-ac-manager: the Headset screen and the folder's alone
     // Settings' tabs: the player's settings (set_player_settings) as last told, and the names of their choices.
     launcher::PlayerSettings player, player_told;
+    std::string profile_car;
+    void sync_car_profile() {
+        if (!actions.load_car_assists || profile_car == session.car || session.car.empty()) return;
+        tell_settings(); // commit a just-changed slider to the OLD car first
+        profile_car = session.car;
+        const auto a = actions.load_car_assists(profile_car);
+        launcher::apply_assists(player, a);
+        launcher::apply_assists(player_told, a);
+        name_settings();
+        dirty();
+    }
     Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky", s_abs = "factory", s_tc = "factory";
     Rml::String s_feel = "motion"; // the Wheel tab's haptics shown: "motion" or "stick"
     void name_settings() {
@@ -318,6 +329,8 @@ struct LauncherView::State {
     void tell_settings() { // (the sliders write theirs themselves)
         if (player == player_told) return;
         player_told = player, dirty();
+        if (actions.save_car_assists && !profile_car.empty())
+            actions.save_car_assists(profile_car, launcher::assists_of(player));
         if (actions.settings) actions.settings(player);
     }
     transfer::Snapshot hs;

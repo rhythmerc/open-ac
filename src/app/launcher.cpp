@@ -61,7 +61,12 @@ std::string session_file() { return user_data_folder() + "/session.json"; }
 // The player's settings as the next drive reads them (Settings' View, Picture and Wheel): the Quest's in args.txt; a PC's
 // in settings.json (a new player's: PlayerSettings' own), the headset's pictures' as args.txt has them.
 launcher::PlayerSettings saved_player_settings(bool headset) {
-    if (headset) return player_settings_in(saved_args());
+    if (headset) {
+        auto s = player_settings_in(saved_args());
+        // Custom aids never inherit args.txt from the previous drive.
+        launcher::apply_assists(s, {});
+        return s;
+    }
     launcher::PlayerSettings fallback; // (the transmission: an older launcher kept it in its session)
     fallback.manual = launcher::read_session(session_file()).transmission == "manual";
     return launcher::read_settings(user_data_folder() + "/settings.json", fallback);
@@ -885,11 +890,8 @@ int run_launcher(const LauncherOptions& o) {
     {
         launcher::Session session = launcher::read_session(session_file());
 #if defined(SDL_PLATFORM_ANDROID)
-        // (only what a drive left since the launcher last kept the session: not an older drive's over settings changed since)
-        SDL_PathInfo args_info{}, session_info{};
-        if (!SDL_GetPathInfo(session_file().c_str(), &session_info) ||
-            (SDL_GetPathInfo(args_file().c_str(), &args_info) && args_info.modify_time >= session_info.modify_time))
-            take_args(session, saved_args());
+        // Session is authoritative. args.txt includes the last DRIVE, not necessarily the last launcher selection.
+        if (!gt3r::host_path_exists(session_file())) take_args(session, saved_args());
 #endif
         session.folder = game_folder(o, session);
         launcher::Library library;
@@ -1006,7 +1008,9 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
-            const launcher::PlayerSettings player = player_settings_in(args); // (the assists: the player's)
+            launcher::PlayerSettings player = player_settings_in(args);
+            const auto a = launcher::car_assists(launcher::read_preferences(launcher::preferences_file()), s.car);
+            launcher::apply_assists(player, a);
             d.manual = player.manual, d.aids = player.aids, d.stick_assist = player.stick_assist;
             read_look(args, d);
             use_session_weather(s, d);
@@ -1149,6 +1153,42 @@ int run_launcher(const LauncherOptions& o) {
         actions.dismiss_job = [&](const std::string& key) { jobs.dismiss(key); };
         actions.clear_jobs = [&] { jobs.clear_finished(); };
         actions.settings = [&](const launcher::PlayerSettings& s) { keep_player_settings(headset, s); };
+        if (headset) {
+            actions.reset_settings = [&](const std::string& key, const launcher::PlayerSettings& current) {
+                if (key == "reset_assists") {
+                    auto to = current; launcher::apply_assists(to, {});
+                    if (view) {
+                        const auto car = view->session().car;
+                        auto prefs = launcher::read_preferences(launcher::preferences_file());
+                        prefs.pad_by_car.erase(car); prefs.cars[car] = {};
+                        launcher::write_preferences(launcher::preferences_file(), prefs);
+                    }
+                    return to;
+                }
+                const auto args = reset_quest_args(saved_args(), key, current);
+                save_args(args);
+                auto to = player_settings_in(args);
+                launcher::apply_assists(to, launcher::assists_of(current));
+                return to;
+            };
+            actions.load_car_assists = [](const std::string& car) {
+                return launcher::car_assists(launcher::read_preferences(launcher::preferences_file()), car);
+            };
+            actions.save_car_assists = [](const std::string& car, const launcher::CarAssists& a) {
+                auto prefs = launcher::read_preferences(launcher::preferences_file());
+                if (launcher::car_assists(prefs, car).stick_assist != a.stick_assist) {
+                    prefs.pad_by_car.erase(car);
+                    launcher::write_preferences(launcher::preferences_file(), prefs);
+                }
+                launcher::remember_car_assists(car, a);
+            };
+            actions.downloaded_filter = [](bool only) {
+                const auto file = launcher::preferences_file();
+                auto p = launcher::read_preferences(file);
+                p.downloaded_only = only;
+                if (!launcher::write_preferences(file, p)) std::fprintf(stderr, "Cannot save downloaded filter\n");
+            };
+        }
         // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
         // extensions), opened in the Downloads folder; then queued in Jobs, installed into the library's folder.
         actions.add_mod = [&] {
@@ -1204,6 +1244,7 @@ int run_launcher(const LauncherOptions& o) {
                     view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions, o.manager);
                     if (!view) break;
                     view->set_player_settings(saved_player_settings(headset));
+                    if (headset) view->set_downloaded_filter(launcher::read_preferences(launcher::preferences_file()).downloaded_only);
                     if (link_none) view->set_headset({}, false);
 #if defined(SDL_PLATFORM_ANDROID)
                     view->set_base_files(base_files);
@@ -1422,6 +1463,11 @@ int run_launcher(const LauncherOptions& o) {
                 idle = 0;
             }
             if (view->update() || results) idle = 0;
+            // Persist selection and all session controls on the frame they change, not just Drive/normal exit.
+            if (!reading.valid() && !library.empty() && (view->online() == "solo" || view->online() == "host")) {
+                auto s = view->session(); s.folder = session.folder;
+                if (!(s == session)) { session = s; save_session(session); }
+            }
             if (idle++ > 2 || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) continue;
             if (results) {
                 SDL_SetRenderTarget(r, nullptr);
@@ -1439,7 +1485,7 @@ int run_launcher(const LauncherOptions& o) {
             SDL_RenderTexture(r, frame, nullptr, nullptr);
             SDL_RenderPresent(r);
         }
-        if (view && !left && !library.empty()) {
+        if (view && !left && !library.empty() && (view->online() == "solo" || view->online() == "host")) {
             launcher::Session s = view->session();
             s.folder = session.folder;
             save_session(s);

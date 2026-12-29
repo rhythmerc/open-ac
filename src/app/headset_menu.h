@@ -97,6 +97,7 @@ public:
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
         feel::Steering steering = feel::Steering::Motion;
         float hours = 10;         // the drive's time of day (Drive::hours): set when `time_moved`
+        bool reset_all_requested = false; // one explicit reset: keep the selected default weather for the next drive
         bool time_moved = false;
         float time_speed = 0;     // the clock's pace (Drive::time_speed)
         light::Look look;         // the enhancements over AC's picture (Drive::look)
@@ -150,6 +151,8 @@ public:
     // Its pages (tabs).
     enum class Tab { Drive, Display, Light, Exposure, Wheel };
     static constexpr int kTabs = 5;
+    static void reset_live(Tab tab, Live& live);
+    static void reset_all(Live& live);
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);

@@ -60,7 +60,11 @@ public:
         std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
         std::function<void()> clear_jobs;
         // Settings' View, Picture and Wheel tabs: a setting changed, all of them (set_player_settings).
+        std::function<launcher::PlayerSettings(const std::string&, const launcher::PlayerSettings&)> reset_settings;
         std::function<void(const launcher::PlayerSettings&)> settings;
+        std::function<launcher::CarAssists(const std::string&)> load_car_assists;
+        std::function<void(const std::string&, const launcher::CarAssists&)> save_car_assists;
+        std::function<void(bool)> downloaded_filter;
         // Online (docs/LAUNCHER.md "Online"; set_lobby): the host's lobby opened with these settings, or its settings
         // changed; a lobby joined by its code (six characters); ours closed or left; the host's started.
         std::function<void(const net::LobbySettings&)> open_lobby, lobby_settings;
@@ -173,6 +177,7 @@ public:
     // The player's settings, as the pause screen has them (launcher/settings.h), on Settings' View, Picture and (the
     // headset's) Wheel tabs; Actions::settings when the player changes one.
     void set_player_settings(const launcher::PlayerSettings& settings);
+    void set_downloaded_filter(bool only);
     // "view", "picture", "wheel" (the headset's; "wheel-stick": its haptics Stick's) or "general"
     void show_settings_tab(const std::string& tab);
 

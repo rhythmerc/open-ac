@@ -5,6 +5,7 @@
 #include "openac/sim/aids.h"
 
 #include <string>
+#include <map>
 
 namespace openac::launcher {
 
@@ -61,6 +62,30 @@ struct PlayerSettings {
 
     bool operator==(const PlayerSettings&) const = default;
 };
+
+// Custom: all driving assists and transmission are independent per car folder identifier.
+struct CarAssists {
+    sim::Aid tc = sim::Aid::Factory;
+    int tc_level = 0, stability = 0;
+    sim::Aid abs = sim::Aid::Factory;
+    bool manual = false;
+    int stick_assist = 50;
+    bool operator==(const CarAssists&) const = default;
+};
+inline CarAssists assists_of(const PlayerSettings& p) { return {p.aids.traction_control, p.aids.tc_level, p.aids.stability, p.aids.abs, p.manual, p.stick_assist}; }
+inline void apply_assists(PlayerSettings& p, const CarAssists& a) {
+    p.aids.traction_control = a.tc; p.aids.tc_level = a.tc_level; p.aids.stability = a.stability; p.aids.abs = a.abs; p.manual = a.manual; p.stick_assist = a.stick_assist;
+}
+struct SavedPreferences {
+    bool downloaded_only = false;
+    std::map<std::string, CarAssists> cars;
+    std::map<std::string, std::string> pad_by_car;
+};
+SavedPreferences read_preferences(const std::string& file);
+bool write_preferences(const std::string& file, const SavedPreferences& p);
+CarAssists car_assists(const SavedPreferences& p, const std::string& car);
+std::string preferences_file();
+void remember_car_assists(const std::string& car, const CarAssists& aids);
 
 // "off", "basic", "perspective"; "off", "2x", "4x", "8x"; "sky", "low", "medium", "high": as the file and the screen's
 // document name them.

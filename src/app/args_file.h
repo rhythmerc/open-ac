@@ -16,6 +16,9 @@
 namespace openac::app {
 
 struct DriveOptions;
+void remember_session_weather(const DriveOptions& d);
+void reset_pause_weather(DriveOptions& d);
+void remember_debug_selection(const DriveOptions& d);
 struct OtherCar;
 struct HeadsetOptions;
 
@@ -39,6 +42,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d);
 // clouds' cover so too) under the procedural clouds; Vanilla, the weather by name under the game's cloud pictures.
 void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, const light::RainOptions& rain,
                       std::optional<light::MadeWeather>& made);
+std::vector<std::string> with_debug_drive(const std::vector<std::string>& lines, const DriveOptions& d);
 // And with the headset's settings those of `h`.
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h);
 
@@ -50,6 +54,9 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& li
 
 // args.txt's lines, or the Quest's defaults when there is none; and written back. False (said) when it cannot be.
 std::vector<std::string> saved_args();
+std::vector<std::string> reset_quest_args(const std::vector<std::string>& lines, const std::string& section,
+                                          const launcher::PlayerSettings& current);
+
 bool save_args(const std::vector<std::string>& lines);
 
 // A race's other car as --opponent has it: its folder, or the folder of the skin it wears (<car>/skins/<skin>).

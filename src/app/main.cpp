@@ -870,6 +870,19 @@ int main(int argc, char** argv) {
         else if (a == "--tonemapping" && i + 1 < argc) scene.look.filmic = std::string(argv[++i]) != "neutral";
         else if (a == "--hard-sun" && i + 1 < argc) scene.look.hard_sun = std::string(argv[++i]) == "on";
         else if (a == "--night-exposure" && i + 1 < argc) scene.look.night_exposure = std::string(argv[++i]) == "on";
+        else if (a == "--custom-light-levels" && i + 1 < argc) {
+            auto l = scene.light_levels; auto& e = l.exposure; auto& q = e.night;
+            float head=0, eyes=0, curve=0, night=0;
+            if (std::sscanf(argv[++i], "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f",
+                &l.ambient,&l.ambient_exposed,&l.moon,&l.night_sky,&l.stars,&l.moon_glow,&l.night_ambient,
+                &e.strength,&e.target,&e.darkest,&e.lightest,&e.window,&e.seconds,&head,&eyes,&curve,&e.punch,&e.hue,&e.shade,
+                &q.strength,&q.target,&q.darkest,&q.lightest,&q.seconds,&night) == 25 &&
+                curve >= -2 && curve <= 4 && night >= -2 && night <= 4) {
+                e.by_head = head != 0; e.by_eyes = eyes != 0;
+                e.curve = openac::light::ExposureTuning::Curve(int(curve));
+                q.curve = openac::light::ExposureTuning::Curve(int(night)); scene.light_levels = l;
+            }
+        }
         else if (a == "--night-exposure-tuning" && i + 1 < argc) { // strength,target,darkest,lightest,seconds (light::ExposureTuning::Night)
             openac::light::ExposureTuning::Night& e = scene.light_levels.exposure.night;
             std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &e.strength, &e.target, &e.darkest, &e.lightest, &e.seconds);
@@ -968,6 +981,8 @@ int main(int argc, char** argv) {
             if (!aid) return std::fprintf(stderr, "%s takes off, factory or on\n", a.c_str()), 2;
             (a == "--abs" ? scene.aids.abs : scene.aids.traction_control) = *aid;
         }
+        else if (a == "--tc-level" && i + 1 < argc) scene.aids.tc_level = std::clamp(std::atoi(argv[++i]), 0, 7);
+        else if (a == "--stability" && i + 1 < argc) scene.aids.stability = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--stick-assist" && i + 1 < argc) scene.stick_assist = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];
         else if (a == "--traffic-seed" && i + 1 < argc) scene.traffic.seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
@@ -1093,6 +1108,7 @@ int main(int argc, char** argv) {
             headset.ground_levels = levels, headset.ground_size = size, headset.ground_half = half;
         } else if (a == "--ground-test" && i + 1 < argc) headset.ground_test = float(std::atof(argv[++i]));
         else if (a == "--ground-rows" && i + 1 < argc) headset.ground_rows = float(std::atof(argv[++i]));
+        else if (a == "--ground-enabled" && i + 1 < argc) headset.ground_lights = std::string(argv[++i]) != "off";
         else if (a == "--ground-show") headset.ground_show = true;
         else if (a == "--motion-centre" && i + 1 < argc) headset.motion_centre = std::string(argv[++i]) == "on";
         else if (a == "--motion-foliage" && i + 1 < argc) headset.motion_foliage = float(std::atof(argv[++i]));
@@ -1148,7 +1164,9 @@ int main(int argc, char** argv) {
         else if (a == "--least-resolution" && i + 1 < argc) headset.dynamic_least = std::clamp(std::atoi(argv[++i]), 50, 100);
         else if (a == "--dynamic-least" && i + 1 < argc) ++i; // (an older args.txt's: its default of then, not the player's choice)
         else if (a == "--dynamic-hold" && i + 1 < argc) headset.dynamic_resolution = true, headset.dynamic_hold = std::clamp(std::atoi(argv[++i]), 0, 100);
+        else if (a == "--saved-dynamic-hold" && i + 1 < argc) headset.dynamic_hold = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--taa-auto-check") scene.taa = headset.taa = headset.taa_auto_check = true;
+        else if (a == "--no-warp-edges") scene.motion_edges = headset.space_warp_edges = false;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--warp-near-only") scene.motion_near_only = headset.space_warp_near_only = true;
         else if (a == "--warp-margin" && i + 1 < argc) scene.motion_margin = headset.space_warp_margin = std::clamp(std::atoi(argv[++i]), 1, 8);
@@ -1200,7 +1218,7 @@ int main(int argc, char** argv) {
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--fov" && i + 1 < argc) scene.fov = float(std::atof(argv[++i]));
         else if (a == "--no-hud") headset.hud = false, scene.hud = false;
-        else if (a == "--no-debug-hud") headset.debug_hud = false;
+        else if (openac::app::read_debug_hud_arg(a, headset.debug_hud)) {}
         else if (a == "--hud-check") scene.hud_check = headset.hud_check = true;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
@@ -1268,6 +1286,13 @@ int main(int argc, char** argv) {
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.changes = scene.changes, d.look = scene.look, d.light_levels = scene.light_levels;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.pad_steering = scene.pad_steering, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids, d.stick_assist = scene.stick_assist;
+#if defined(SDL_PLATFORM_ANDROID)
+        if (xr) {
+            const auto prefs = openac::launcher::read_preferences(openac::launcher::preferences_file());
+            const auto it = prefs.pad_by_car.find(openac::app::base_name(d.car));
+            if (it != prefs.pad_by_car.end()) d.custom_pad_steering = openac::sim::read_pad_steering(it->second, d.pad_steering);
+        }
+#endif
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.light_car = scene.light_car, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         // In the lobby first, as the launcher will be (lobby_wait_cli.h).
         if (scene.multiplayer.lobby_wait && (scene.multiplayer.host || !scene.multiplayer.join.empty()) &&
@@ -1283,7 +1308,7 @@ int main(int argc, char** argv) {
         // And, in a build with the debug panel, its races as driven (its Record races), a check's into the folder it names. A
         // release records none, whatever it is told.
 #if defined(OPENAC_DEBUG_PANEL)
-        if (races == "off") headset.record_races = scene.record_races = false;
+        if (races == "off" || (xr && races.empty())) headset.record_races = scene.record_races = false;
         if (races == "on" || races == "off" || races.empty())
             races = !check && !openac::user_data_folder().empty() ? openac::user_data_folder() + "/races" : "";
 #else
@@ -1301,14 +1326,16 @@ int main(int argc, char** argv) {
         headset.throttle = scene.throttle, headset.steer = scene.steer;
 #if defined(SDL_PLATFORM_ANDROID)
         headset.remember = [](const openac::app::DriveOptions& to, const openac::app::HeadsetOptions& h) {
-            openac::app::save_args(openac::app::with_headset(openac::app::with_drive(openac::app::saved_args(), to, false), h));
+            openac::app::save_args(openac::app::with_headset(openac::app::with_debug_drive(openac::app::with_drive(openac::app::saved_args(), to, false), to), h));
+            openac::launcher::remember_car_assists(openac::app::base_name(to.car), {to.aids.traction_control, to.aids.tc_level, to.aids.stability, to.aids.abs, to.manual, to.stick_assist});
+            openac::app::remember_session_weather(to);
         };
 #endif
         bool left = false;
         headset.leave = [&left] { left = true; };
         // In the headset the reflection map is 256 texels a side, whatever was asked (the pause menu has no setting for it;
         // the debug panel can still change it): 128 and 512 looked alike on the Quest, 512 cost more.
-        headset.reflection_size = 256;
+        // The selected reflection size is persisted; do not override it on every drive.
         const int status = openac::app::run_headset_drive(d, headset);
 #if defined(SDL_PLATFORM_ANDROID)
         // The launcher again, to say why (its own process is gone).

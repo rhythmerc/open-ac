@@ -1,4 +1,5 @@
 #include "headset.h"
+#include "openac/launcher/session.h"
 
 #include "openac/sound/car_sound.h"
 #include "openac/base/user_data.h"
@@ -395,6 +396,16 @@ struct DriveScene : HeadsetScene {
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
         : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {
+#if defined(SDL_PLATFORM_ANDROID)
+        const auto saved = read_lines(user_data_folder() + "/debug-vibration.txt");
+        if (!saved.empty()) {
+            auto v = vibration_settings; int struck = 0;
+            if (std::sscanf(saved.front().c_str(), "%d,%d,%f,%f,%f,%f,%f,%d,%f,%d,%f",
+                    &v.signal,&v.hands,&v.hz,&v.to_hz,&v.amplitude,&v.seconds,&v.cycles,&v.way,&v.sharpness,&struck,&v.ahead_ms)==11) {
+                v.struck=bool(struck); vibration_settings=v;
+            }
+        }
+#endif
         if (!opt.pause.empty()) open_pause();
     }
     ~DriveScene() override {
@@ -689,10 +700,50 @@ struct DriveScene : HeadsetScene {
         a.recenter = [this] { recenter = true; };
         a.debug = [this] { debug_open = true; };
         a.exit = [this] { leave_drive(); };
+        a.reset_settings = [this](const std::string& key, const launcher::PlayerSettings& before) {
+            if (key == "reset_assists") {
+                current.aids = {}; current.manual = false; current.stick_assist = 50;
+                current.custom_pad_steering = false; current.pad_steering = {};
+                drive->set_aids(current.aids); drive->set_pad_steering({});
+#if defined(SDL_PLATFORM_ANDROID)
+                auto prefs = launcher::read_preferences(launcher::preferences_file());
+                prefs.pad_by_car.erase(current.car.substr(current.car.find_last_of('/') + 1));
+                launcher::write_preferences(launcher::preferences_file(), prefs);
+#endif
+                auto to = before; launcher::apply_assists(to, {});
+                shown = to;
+                if (opt.remember) opt.remember(current, chosen);
+                return to;
+            }
+            reset_quest_section(chosen, key);
+            auto to = player_settings(chosen);
+            launcher::apply_assists(to, launcher::assists_of(before));
+            if (key == "reset_view") {
+                auto look = drive->look();
+                const auto defaults = DriveOptions{}.look;
+                look.set_lighting(defaults.lighting_on()); look.filmic = defaults.filmic;
+                drive->set_look(look); current.look = look;
+                auto levels = drive->light_levels();
+                levels.exposure.curve = levels.exposure.night.curve = light::ExposureTuning::Curve::Set;
+                drive->set_light_levels(levels); current.light_levels = levels;
+            }
+            to.enhanced_lighting = current.look.lighting_on(); to.filmic = current.look.filmic;
+            shown = to; settle = true;
+            if (opt.remember) opt.remember(current, chosen);
+            return to;
+        };
         a.change = [this](const launcher::PlayerSettings& to) {
             use_settings(chosen, shown, to);
             current.manual = to.manual, current.aids = to.aids, drive->set_aids(to.aids); // (kept with the drive's: remember)
-            if (to.stick_assist != current.stick_assist) current.stick_assist = to.stick_assist, drive->set_stick_assist(to.stick_assist);
+            if (to.stick_assist != current.stick_assist) {
+                current.stick_assist = to.stick_assist; current.custom_pad_steering = false; current.pad_steering = {};
+                drive->set_pad_steering(sim::PadSteeringOptions::from_strength(to.stick_assist / 100.0, {}));
+#if defined(SDL_PLATFORM_ANDROID)
+                auto prefs = launcher::read_preferences(launcher::preferences_file());
+                prefs.pad_by_car.erase(current.car.substr(current.car.find_last_of('/') + 1));
+                launcher::write_preferences(launcher::preferences_file(), prefs);
+#endif
+            }
             if (to.enhanced_lighting != shown.enhanced_lighting || to.filmic != shown.filmic) { // (at once, and the next drive's: args.txt)
                 light::Look look = drive->look();
                 if (to.enhanced_lighting != shown.enhanced_lighting) look.set_lighting(to.enhanced_lighting);
@@ -705,6 +756,7 @@ struct DriveScene : HeadsetScene {
                 drive->set_look(look), current.look = look;
             }
             shown = to, settle = true;
+            if (opt.remember) opt.remember(current, chosen); // persist immediately, even if the app is force-closed
         };
         // The Weather tab: the drive's from the next frame, and kept for the next drive (args.txt, which the launcher reads
         // back): a rain as the launcher starts one (the road wet already), the cover as the sky has it (overcast in rain).
@@ -739,12 +791,33 @@ struct DriveScene : HeadsetScene {
             }
             use_weather_look(light::WeatherLook::Enhanced, current.look, current.clouds, current.rain, current.made);
         };
+        // Reset the pending weather atomically from the official launcher defaults.
+        // A Vanilla drive cannot update procedural rain/cover; never read its
+        // zero defaults back into the next (Enhanced) drive.
+        a.reset_weather = [this] {
+            const launcher::Session d;
+            if (drive->has_made_weather()) {
+                drive->set_made_rain(d.rain);
+                drive->set_made_cover(d.clouds);
+                drive->set_fog_km(d.fog_km);
+                drive->set_storm(d.storm);
+                drive->set_wind(d.wind);
+            }
+            drive->set_hours(float(d.time) / 60);
+            drive->set_time_speed(d.time_speed);
+            reset_pause_weather(current);
+            if (opt.remember) opt.remember(current, chosen);
+        };
         // The traffic's density: the drive's from now on (as far as its slots go), and the next drive's (off: none).
         a.density = [this, cars = current.traffic.cars](const std::string& density) {
             drive->set_traffic_density(density);
             current.traffic.density = density == "off" ? "normal" : density;
             current.traffic.cars = density == "off" ? 0 : cars;
         };
+        // Weather and traffic controls must survive OS force-close too.
+        const auto keep = [this] { if (opt.remember) opt.remember(current, chosen); };
+        const auto wrap = [keep](auto call) { return [keep, call](auto value) { if (call) call(value); keep(); }; };
+        a.rain = wrap(a.rain); a.clouds = wrap(a.clouds); a.fog_km = wrap(a.fog_km); a.wind = wrap(a.wind); a.storm = wrap(a.storm); a.hours = wrap(a.hours); a.time_speed = wrap(a.time_speed); a.look = wrap(a.look); a.density = wrap(a.density);
         pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
                                           roam_weather(*drive), roam_traffic(*drive), pause_online(*drive)}, std::move(a));
     }
@@ -792,8 +865,28 @@ struct DriveScene : HeadsetScene {
     }
     bool pause_checked = false; // HeadsetOptions::pause shown
 
+    DriveOptions debug_next(const DriveOptions& selection) {
+        DriveOptions d = selection;
+        // The currently edited global debug rendering options always survive restart.
+        d.light_levels = current.light_levels; d.rain.splash = current.rain.splash;
+        d.rain.splash_reach = current.rain.splash_reach; d.other_cars.full_grid = current.other_cars.full_grid;
+        if (d.car == current.car) {
+            d.aids = current.aids; d.manual = current.manual; d.stick_assist = current.stick_assist;
+            d.pad_steering = current.pad_steering; d.custom_pad_steering = current.custom_pad_steering;
+        } else {
+            const auto prefs = launcher::read_preferences(launcher::preferences_file());
+            const auto id = d.car.substr(d.car.find_last_of('/') + 1);
+            const auto a = launcher::car_assists(prefs, id);
+            d.aids.traction_control=a.tc; d.aids.tc_level=a.tc_level; d.aids.stability=a.stability;
+            d.aids.abs=a.abs; d.manual=a.manual; d.stick_assist=a.stick_assist;
+            d.pad_steering={}; d.custom_pad_steering=false;
+            if (const auto it=prefs.pad_by_car.find(id); it!=prefs.pad_by_car.end())
+                d.custom_pad_steering=sim::read_pad_steering(it->second, d.pad_steering);
+        }
+        return d;
+    }
     void start_loading(const DriveOptions& o) {
-        next_options = o;
+        next_options = debug_next(o);
         loaded = false;
         status = "Loading...";
         loader = std::thread([this] {
@@ -975,6 +1068,11 @@ struct DriveScene : HeadsetScene {
             live.vibration.parametric[hand] = {p.available, vibration.refused(hand), p.min_hz, p.max_hz,
                                                float(p.ideal_frame * 1000), float(p.first_frame * 1000)};
         }
+        const auto debug_args = [&] {
+            return with_headset(with_debug_drive(with_drive({}, current, false), current), chosen);
+        };
+        const auto saved_before = debug_args();
+        const auto selection_before = menu->chosen();
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
         if (live.vibration.stop) vibration.stop(session);
         if (live.vibration.play) {
@@ -986,10 +1084,21 @@ struct DriveScene : HeadsetScene {
             if (vibration.playing()) vibration.stop(session);
             vibration.start(signal, v.hands, VibrationTest::Way(std::clamp(v.way, 0, 2)), v.sharpness, v.ahead_ms / 1000.0);
         }
+#if defined(SDL_PLATFORM_ANDROID)
+        auto vibration_line = [](const HeadsetMenu::Live::Vibration& v) {
+            char text[256];
+            std::snprintf(text,sizeof text,"%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%d,%.9g,%d,%.9g",
+                v.signal,v.hands,double(v.hz),double(v.to_hz),double(v.amplitude),double(v.seconds),double(v.cycles),
+                v.way,double(v.sharpness),int(v.struck),double(v.ahead_ms));
+            return std::string(text);
+        };
+        if (vibration_line(live.vibration)!=vibration_line(vibration_settings))
+            replace_user_file(user_data_folder()+"/debug-vibration.txt", vibration_line(live.vibration)+"\n");
+#endif
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = false;
-        if (live.time_moved) drive->set_hours(live.hours);
-        drive->set_time_speed(live.time_speed);
+        if (live.time_moved) { drive->set_hours(live.hours); current.hours = live.hours; }
+        if (live.time_speed != drive->time_speed()) { drive->set_time_speed(live.time_speed); current.time_speed = live.time_speed; }
         // (Kept with the drive's options too: what close_menu saves, and what the drive starts again with.)
         if (live.look != drive->look()) drive->set_look(live.look), current.look = live.look;
         if (live.rain_sound != drive->rain_sound()) drive->set_rain_sound(live.rain_sound), current.rain.sound = live.rain_sound;
@@ -1000,10 +1109,20 @@ struct DriveScene : HeadsetScene {
         if (live.grid_lod != (drive->full_grid() < 1)) drive->set_full_grid(live.grid_lod ? 0.5f : 1.0f), current.other_cars.full_grid = drive->full_grid();
         if (live.light_levels != drive->light_levels()) drive->set_light_levels(live.light_levels), current.light_levels = live.light_levels;
         if (live.splash != drive->splash_tuning()) drive->set_splash_tuning(live.splash), current.rain.splash = live.splash;
-        if (!(live.pad_steering == drive->pad_steering())) drive->set_pad_steering(live.pad_steering), current.pad_steering = live.pad_steering;
+        if (!(live.pad_steering == drive->pad_steering())) {
+            drive->set_pad_steering(live.pad_steering); current.pad_steering = live.pad_steering; current.custom_pad_steering = true;
+#if defined(SDL_PLATFORM_ANDROID)
+            const auto file = launcher::preferences_file(); auto prefs = launcher::read_preferences(file);
+            const auto car = current.car.substr(current.car.find_last_of('/') + 1);
+            prefs.pad_by_car[car] = sim::pad_steering_text(live.pad_steering);
+            launcher::write_preferences(file, prefs);
+#endif
+        }
         if (live.splash_reach != drive->splash_reach()) drive->set_splash_reach(live.splash_reach), current.rain.splash_reach = live.splash_reach;
-        if (live.rain_force != rain_force) // (not kept with the drive's options: a check's, for now)
-            drive->force_rain(live.rain_force < 0 ? std::nullopt : light::rain_named(std::to_string(live.rain_force).c_str()));
+        if (live.rain_force != rain_force) {
+            current.rain.forced = live.rain_force < 0 ? std::nullopt : light::rain_named(std::to_string(live.rain_force).c_str());
+            drive->force_rain(current.rain.forced);
+        }
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
@@ -1035,10 +1154,23 @@ struct DriveScene : HeadsetScene {
             chosen.half_rate = live.half_rate;
             use_in_session(session);
         }
+        const auto& selected = menu->chosen();
+        if (live.reset_all_requested) {
+            // The weather selection needs a Restart to draw, but its default must
+            // already be saved and must not be overwritten on leaving the menu.
+            current.weather = selected.weather; current.made = selected.made;
+            current.fog_km = selected.fog_km; current.wind = selected.wind;
+            current.storm = selected.storm; current.clouds.weather.coverage = selected.clouds.weather.coverage;
+        }
+        if (opt.remember && (live.reset_all_requested || saved_before != debug_args())) opt.remember(current, chosen);
+        if (live.reset_all_requested || selection_before.car != selected.car || selection_before.skin != selected.skin ||
+            selection_before.track != selected.track || selection_before.layout != selected.layout ||
+            selection_before.weather != selected.weather || selection_before.hours != selected.hours || selection_before.made != selected.made)
+            remember_debug_selection(selected);
         if (a == HeadsetMenu::Action::Back) open_pause();
         // A new resolution: the session starts again, with the chosen drive (read then).
         if (a == HeadsetMenu::Action::Restart && !loading() && std::fabs(chosen.eye_scale - eye_scale_now) > 1e-3f) {
-            next_options = menu->chosen();
+            next_options = debug_next(menu->chosen());
             current = next_options;
             close_menu();
             again = true;
